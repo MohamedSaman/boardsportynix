@@ -1,0 +1,2571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sportynix — Vavuniya District Cricket Management System</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Plus Jakarta Sans & Inter Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            canvas: '#EEF0F3',
+            brand: {
+              50: '#ECFDF5',
+              100: '#D1FAE5',
+              400: '#34D399',
+              500: '#0A8442',
+              600: '#087037',
+              700: '#065F2E',
+            },
+            mapDark: '#171C22',
+            mapRoad: '#242B33',
+          },
+          boxShadow: {
+            'card': '0 2px 12px rgba(15, 23, 42, 0.04)',
+            'card-hover': '0 10px 28px rgba(15, 23, 42, 0.08)',
+            'pill': '0 4px 14px rgba(15, 23, 42, 0.08)',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+      background-color: #EEF0F3;
+      color: #111827;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94A3B8;
+    }
+    .fade-in {
+      animation: fadeIn 0.2s ease-out forwards;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .slide-in-right {
+      animation: slideInRight 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes slideInRight {
+      from { transform: translateX(100%); }
+      to { transform: translateX(0); }
+    }
+    .map-pin-pulse {
+      animation: pinPulse 2.2s infinite;
+    }
+    @keyframes pinPulse {
+      0% { transform: scale(0.95); opacity: 0.75; }
+      70% { transform: scale(1.65); opacity: 0; }
+      100% { transform: scale(1.65); opacity: 0; }
+    }
+    .nav-tooltip {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(4px);
+      transition: all 0.15s ease;
+    }
+    .nav-item:hover .nav-tooltip {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  </style>
+</head>
+<body class="antialiased min-h-screen overflow-x-hidden selection:bg-brand-500/20 selection:text-brand-700">
+
+  <!-- ==================== APP CONTAINER ==================== -->
+  <div class="max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-7 py-4 sm:py-5 space-y-5">
+
+    <!-- ==================== TOP NAVIGATION BAR (ArgoLogics Pattern) ==================== -->
+    <header class="bg-white rounded-[22px] px-4 sm:px-6 h-16 sm:h-[70px] flex items-center justify-between shadow-card border border-slate-200/60 sticky top-3 z-40">
+      <!-- Left: Sportynix Stylized 'S' Emblem + Wordmark -->
+      <div onclick="navigateTo('dashboard')" class="flex items-center gap-2.5 cursor-pointer group shrink-0">
+        <!-- Sportynix Emerald Green Stylized 'S' Ribbon Logo -->
+        <svg class="w-9 h-9 shrink-0 transition-transform group-hover:scale-105" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Sportynix Logo">
+          <!-- Top Aerodynamic 'S' Half -->
+          <path d="M84 16H46C34 16 26 22 24 31C23.2 34.5 20.5 37.5 16 39.5L10 42C7 43.3 5 46 5 49.5C5 54 8.5 57.5 13 57.5H46L39 49.5C35.5 45.5 38.2 39 43.5 39H68L84 16Z" fill="#0A8442"/>
+          <!-- Bottom Rotationally Symmetric 'S' Half -->
+          <path d="M16 84H54C66 84 74 78 76 69C76.8 65.5 79.5 62.5 84 60.5L90 58C93 56.7 95 54 95 50.5C95 46 91.5 42.5 87 42.5H54L61 50.5C64.5 54.5 61.8 61 56.5 61H32L16 84Z" fill="#0A8442"/>
+        </svg>
+        <div class="flex items-center gap-2">
+          <span class="font-extrabold text-[18px] tracking-tight text-slate-900">Sporty<span class="text-brand-500">nix</span></span>
+          <span class="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-brand-50 text-brand-700 border border-brand-100 tracking-wide">Vavuniya Board</span>
+        </div>
+      </div>
+
+      <!-- Center: Clean Horizontal Icon Navigation Bar -->
+      <nav id="topIconNav" class="flex items-center gap-1 sm:gap-2.5 md:gap-4" aria-label="Main Navigation">
+        <!-- Rendered dynamically by renderTopNav() -->
+      </nav>
+
+      <!-- Right: Circular Action Buttons + Admin Avatar -->
+      <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        <button onclick="navigateTo('enquiries')" title="Notifications & Enquiries" class="relative w-10 h-10 rounded-full border border-slate-200/80 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-600 transition-colors">
+          <i data-lucide="bell" class="w-[18px] h-[18px]"></i>
+          <span id="headerNotifDot" class="absolute top-2 right-2.5 w-2 h-2 rounded-full bg-brand-500 ring-2 ring-white"></span>
+        </button>
+        <button onclick="openCreateTournamentModal()" title="Quick Host Tournament" class="hidden sm:flex w-10 h-10 rounded-full border border-slate-200/80 bg-white hover:bg-slate-50 items-center justify-center text-slate-600 transition-colors">
+          <i data-lucide="plus-circle" class="w-[18px] h-[18px]"></i>
+        </button>
+        <div onclick="showToast('Logged in as Sportynix Admin — Vavuniya District Cricket Board')" class="w-10 h-10 rounded-full bg-slate-900 text-white font-bold text-xs flex items-center justify-center cursor-pointer ring-2 ring-brand-500/20 hover:ring-brand-500/50 transition-all" title="Sportynix Admin • Vavuniya Board">
+          SA
+        </div>
+      </div>
+    </header>
+
+    <!-- ==================== MAIN WORKSPACE ==================== -->
+    <main id="mainWorkspace" class="space-y-5">
+      <!-- Dynamic view content renders here -->
+    </main>
+
+  </div>
+
+  <!-- ==================== PLAYER PROFILE VERIFICATION SLIDE-OVER DRAWER ==================== -->
+  <div id="playerDrawerBackdrop" onclick="closePlayerDrawer()" class="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[2px] hidden"></div>
+  <aside id="playerDrawer" class="fixed inset-y-0 right-0 z-50 w-full max-w-[460px] bg-white shadow-2xl border-l border-slate-200 hidden flex-col overflow-hidden">
+    <!-- Dynamically populated -->
+  </aside>
+
+  <!-- ==================== MODAL CONTAINER ==================== -->
+  <div id="modalBackdrop" onclick="closeModal()" class="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px] hidden flex items-center justify-center p-4">
+    <div id="modalContent" onclick="event.stopPropagation()" class="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-xl max-h-[90vh] overflow-y-auto fade-in">
+      <!-- Dynamically populated -->
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATIONS ==================== -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script>
+    // =========================================================================
+    // 1. REALISTIC VAVUNIYA DISTRICT CRICKET DATA
+    // =========================================================================
+    const initialTeams = [
+      {
+        id: 'team-rafa',
+        name: 'Rafa CC',
+        code: 'SPX-VAV-001',
+        shortCode: 'RF',
+        accent: '#0A8442',
+        area: 'Arafanagar / Vavuniya Town',
+        ground: 'Vavuniya Town Ground',
+        mapX: 1120, mapY: 600,
+        winRate: 88,
+        tournamentsCount: 9,
+        captain: 'M. Rifkhan',
+        captainRole: 'Captain • All-Rounder',
+        manager: 'A. Fowzan',
+        phone: '+94 77 452 1189',
+        status: 'Active',
+        rank: 1,
+        regDate: '2021-03-14'
+      },
+      {
+        id: 'team-strikers',
+        name: 'Vavuniya Strikers',
+        code: 'SPX-VAV-002',
+        shortCode: 'VS',
+        accent: '#0EA5E9',
+        area: 'Kudiyiruppu / Town',
+        ground: 'Urban Council Ground',
+        mapX: 1030, mapY: 665,
+        winRate: 84,
+        tournamentsCount: 11,
+        captain: 'K. Piratheep',
+        captainRole: 'Captain • Batsman',
+        manager: 'S. Jeyakumar',
+        phone: '+94 77 812 3401',
+        status: 'Active',
+        rank: 2,
+        regDate: '2020-01-22'
+      },
+      {
+        id: 'team-kurumankadu',
+        name: 'Kurumankadu Kings',
+        code: 'SPX-VAV-003',
+        shortCode: 'KK',
+        accent: '#6366F1',
+        area: 'Kurumankadu',
+        ground: 'Kurumankadu Ground',
+        mapX: 930, mapY: 530,
+        winRate: 79,
+        tournamentsCount: 7,
+        captain: 'R. Mathushan',
+        captainRole: 'Captain • Fast Bowler',
+        manager: 'T. Baskaran',
+        phone: '+94 76 309 8821',
+        status: 'Active',
+        rank: 3,
+        regDate: '2021-08-05'
+      },
+      {
+        id: 'team-nelukkulam',
+        name: 'Nelukkulam Royals',
+        code: 'SPX-VAV-004',
+        shortCode: 'NR',
+        accent: '#F59E0B',
+        area: 'Nelukkulam',
+        ground: 'Nelukkulam Central Ground',
+        mapX: 790, mapY: 645,
+        winRate: 74,
+        tournamentsCount: 6,
+        captain: 'S. Kajenthiran',
+        captainRole: 'Captain • Wicket-Keeper',
+        manager: 'N. Selvarajah',
+        phone: '+94 77 901 4452',
+        status: 'Active',
+        rank: 4,
+        regDate: '2022-02-11'
+      },
+      {
+        id: 'team-thandikulam',
+        name: 'Thandikulam Tigers',
+        code: 'SPX-VAV-005',
+        shortCode: 'TT',
+        accent: '#10B981',
+        area: 'Thandikulam',
+        ground: 'Thandikulam Ground',
+        mapX: 1185, mapY: 465,
+        winRate: 81,
+        tournamentsCount: 8,
+        captain: 'V. Dilakshan',
+        captainRole: 'Captain • All-Rounder',
+        manager: 'P. Mahendran',
+        phone: '+94 77 234 9910',
+        status: 'Active',
+        rank: 5,
+        regDate: '2021-11-10'
+      },
+      {
+        id: 'team-cheddikulam',
+        name: 'Cheddikulam Warriors',
+        code: 'SPX-VAV-006',
+        shortCode: 'CW',
+        accent: '#EC4899',
+        area: 'Cheddikulam',
+        ground: 'Cheddikulam Stadium',
+        mapX: 595, mapY: 755,
+        winRate: 72,
+        tournamentsCount: 5,
+        captain: 'M. Niyas',
+        captainRole: 'Captain • Batsman',
+        manager: 'R. Hameed',
+        phone: '+94 75 621 7743',
+        status: 'Active',
+        rank: 6,
+        regDate: '2022-06-19'
+      },
+      {
+        id: 'team-omanthai',
+        name: 'Omanthai United',
+        code: 'SPX-VAV-007',
+        shortCode: 'OU',
+        accent: '#14B8A6',
+        area: 'Omanthai',
+        ground: 'Omanthai College Ground',
+        mapX: 1350, mapY: 340,
+        winRate: 76,
+        tournamentsCount: 6,
+        captain: 'T. Vinojan',
+        captainRole: 'Captain • Spin Bowler',
+        manager: 'K. Elango',
+        phone: '+94 77 554 1190',
+        status: 'Active',
+        rank: 7,
+        regDate: '2023-01-10'
+      },
+      {
+        id: 'team-poovarasankulam',
+        name: 'Poovarasankulam XI',
+        code: 'SPX-VAV-008',
+        shortCode: 'PX',
+        accent: '#8B5CF6',
+        area: 'Poovarasankulam',
+        ground: 'Poovarasankulam Ground',
+        mapX: 1380, mapY: 720,
+        winRate: 69,
+        tournamentsCount: 4,
+        captain: 'N. Pavithran',
+        captainRole: 'Captain • Batsman',
+        manager: 'S. Nimalan',
+        phone: '+94 76 802 3341',
+        status: 'Active',
+        rank: 8,
+        regDate: '2023-05-14'
+      }
+    ];
+
+    // 16 Full Realistic Players for Rafa CC
+    const rafaPlayers = [
+      { id: 'SPX-PL-1001', teamId: 'team-rafa', name: 'M. Rifkhan', role: 'All-Rounder', status: 'Active - Playing', jersey: 7, area: 'Vavuniya Town', nic: '19961450XXXX', batting: 'Right-hand bat', bowling: 'Right-arm medium', matches: 48, runs: 1420, wickets: 52, sr: 141.2, isCaptain: true, history: [{ period: '2021–Present', club: 'Rafa CC', status: 'Active' }, { period: '2019–2020', club: 'Vavuniya Strikers', status: 'Transferred' }] },
+      { id: 'SPX-PL-1002', teamId: 'team-rafa', name: 'A. Sajith', role: 'Batsman', status: 'Active - Playing', jersey: 10, area: 'Vavuniya Town', nic: '19982310XXXX', batting: 'Right-hand bat', bowling: 'Offbreak', matches: 42, runs: 1315, wickets: 6, sr: 136.8, history: [{ period: '2022–Present', club: 'Rafa CC', status: 'Active' }] },
+      { id: 'SPX-PL-1003', teamId: 'team-rafa', name: 'M. Nafees', role: 'Wicket-Keeper', status: 'Active - Playing', jersey: 1, area: 'Pattaniyoor', nic: '19991120XXXX', batting: 'Left-hand bat', bowling: 'N/A', matches: 39, runs: 910, wickets: 0, sr: 129.4, history: [{ period: '2022–Present', club: 'Rafa CC', status: 'Active' }] },
+      { id: 'SPX-PL-1004', teamId: 'team-rafa', name: 'S. Thushanthan', role: 'Bowler', status: 'Active - Playing', jersey: 99, area: 'Rambaikulam', nic: '19970890XXXX', batting: 'Right-hand bat', bowling: 'Right-arm fast', matches: 44, runs: 220, wickets: 71, sr: 112.0, history: [{ period: '2023–Present', club: 'Rafa CC', status: 'Active' }, { period: '2021–2022', club: 'Kurumankadu Kings', status: 'Transferred' }] },
+      { id: 'SPX-PL-1005', teamId: 'team-rafa', name: 'M. Fazil', role: 'All-Rounder', status: 'Active - Playing', jersey: 18, area: 'Vavuniya Town', nic: '20001540XXXX', batting: 'Left-hand bat', bowling: 'Left-arm orthodox', matches: 35, runs: 760, wickets: 41, sr: 131.5, history: [{ period: '2021–Present', club: 'Rafa CC', status: 'Active' }] },
+      { id: 'SPX-PL-1006', teamId: 'team-rafa', name: 'R. Kajan', role: 'Batsman', status: 'Active - Playing', jersey: 45, area: 'Kovilkulam', nic: '20010920XXXX', batting: 'Right-hand bat', bowling: 'Medium', matches: 29, runs: 840, wickets: 4, sr: 127.0, history: [{ period: '2023–Present', club: 'Rafa CC', status: 'Active' }] },
+      { id: 'SPX-PL-1007', teamId: 'team-rafa', name: 'A. Roshan', role: 'Bowler', status: 'Active - Playing', jersey: 23, area: 'Rambaikulam', nic: '19952810XXXX', batting: 'Right-hand bat', bowling: 'Legbreak', matches: 51, runs: 310, wickets: 79, sr: 108.4, history: [{ period: '2021–Present', club: 'Rafa CC', status: 'Active' }] },
+      { id: 'SPX-PL-1008', teamId: 'team-rafa', name: 'M. Irfan', role: 'Batsman', status: 'Active - Playing', jersey: 12, area: 'Pattaniyoor', nic: '20021410XXXX', batting: 'Right-hand bat', bowling: 'N/A', matches: 21, runs: 540, wickets: 0, sr: 124.2, history: [{ period: '2024–Present', club: 'Rafa CC', status: 'Active' }] },
+      { id: 'SPX-PL-1009', teamId: 'team-rafa', name: 'K. Vithushan', role: 'All-Rounder', status: 'Injured', jersey: 33, area: 'Vairavapuliyankulam', nic: '19980450XXXX', batting: 'Right-hand bat', bowling: 'Medium', matches: 33, runs: 620, wickets: 28, sr: 118.9, history: [{ period: '2022–Present', club: 'Rafa CC', status: 'Injured' }] },
+      { id: 'SPX-PL-1010', teamId: 'team-rafa', name: 'M. Aslam', role: 'Bowler', status: 'Active - Playing', jersey: 8, area: 'Rambaikulam', nic: '19992760XXXX', batting: 'Left-hand bat', bowling: 'Left-arm fast', matches: 37, runs: 145, wickets: 58, sr: 102.5, history: [{ period: '2021–Present', club: 'Rafa CC', status: 'Active' }] },
+      { id: 'SPX-PL-1011', teamId: 'team-rafa', name: 'T. Nirojan', role: 'Batsman', status: 'Active - Playing', jersey: 14, area: 'Vavuniya Town', nic: '20000310XXXX', batting: 'Right-hand bat', bowling: 'Offbreak', matches: 26, runs: 690, wickets: 8, sr: 126.1, history: [{ period: '2023–Present', club: 'Rafa CC', status: 'Active' }] },
+      { id: 'SPX-PL-1012', teamId: 'team-rafa', name: 'A. Hilmy', role: 'Wicket-Keeper', status: 'Inactive', jersey: 27, area: 'Pattaniyoor', nic: '19941920XXXX', batting: 'Right-hand bat', bowling: 'N/A', matches: 40, runs: 820, wickets: 0, sr: 119.0, history: [{ period: '2021–2025', club: 'Rafa CC', status: 'Inactive' }] },
+      { id: 'SPX-PL-1013', teamId: 'team-rafa', name: 'S. Pradeepan', role: 'Bowler', status: 'Active - Playing', jersey: 55, area: 'Kovilkulam', nic: '20012230XXXX', batting: 'Right-hand bat', bowling: 'Medium', matches: 19, runs: 110, wickets: 24, sr: 98.0, history: [{ period: '2024–Present', club: 'Rafa CC', status: 'Active' }] },
+      { id: 'SPX-PL-1014', teamId: 'team-rafa', name: 'M. Shifan', role: 'All-Rounder', status: 'Active - Playing', jersey: 19, area: 'Rambaikulam', nic: '20030510XXXX', batting: 'Right-hand bat', bowling: 'Offbreak', matches: 16, runs: 310, wickets: 19, sr: 121.3, history: [{ period: '2024–Present', club: 'Rafa CC', status: 'Active' }] },
+      { id: 'SPX-PL-1015', teamId: 'team-rafa', name: 'N. Tharshan', role: 'Batsman', status: 'Active - Playing', jersey: 24, area: 'Vavuniya Town', nic: '20021890XXXX', batting: 'Left-hand bat', bowling: 'N/A', matches: 22, runs: 580, wickets: 2, sr: 130.5, history: [{ period: '2023–Present', club: 'Rafa CC', status: 'Active' }] },
+      { id: 'SPX-PL-1016', teamId: 'team-rafa', name: 'M. Ziyan', role: 'Bowler', status: 'Active - Playing', jersey: 90, area: 'Pattaniyoor', nic: '20040740XXXX', batting: 'Right-hand bat', bowling: 'Right-arm fast', matches: 12, runs: 64, wickets: 18, sr: 105.0, history: [{ period: '2025–Present', club: 'Rafa CC', status: 'Active' }] }
+    ];
+
+    function buildSquad(teamId, clubName, area, startNum, names) {
+      const roles = ['Batsman', 'Bowler', 'All-Rounder', 'Wicket-Keeper'];
+      return names.map((name, i) => {
+        const role = i === 2 ? 'Wicket-Keeper' : roles[i % 3];
+        const status = i === names.length - 1 ? 'Inactive' : (i === names.length - 2 ? 'Injured' : 'Active - Playing');
+        return {
+          id: `SPX-PL-${startNum + i}`,
+          teamId,
+          name,
+          role,
+          status,
+          jersey: i + 1,
+          area,
+          nic: `${1995 + (i % 9)}1${20 + i}0XXXX`,
+          batting: i % 2 === 0 ? 'Right-hand bat' : 'Left-hand bat',
+          bowling: role === 'Wicket-Keeper' ? 'N/A' : (i % 2 === 0 ? 'Right-arm medium' : 'Right-arm offbreak'),
+          matches: 15 + ((i * 4) % 36),
+          runs: i === 0 ? 1240 - ((startNum % 4) * 70) : (role === 'Bowler' ? 140 + i * 18 : 380 + i * 48),
+          wickets: role === 'Batsman' || role === 'Wicket-Keeper' ? i % 4 : 19 + i * 3,
+          sr: +(112 + ((i * 3.7) % 32)).toFixed(1),
+          isCaptain: i === 0,
+          history: [{ period: '2022–Present', club: clubName, status: status === 'Active - Playing' ? 'Active' : status }]
+        };
+      });
+    }
+
+    const otherPlayers = [
+      ...buildSquad('team-strikers', 'Vavuniya Strikers', 'Kudiyiruppu', 2001, [
+        'K. Piratheep', 'S. Sujeevan', 'R. Dinesh', 'M. Akram', 'V. Ragulan', 'T. Mathan', 'P. Sanjeev', 'N. Kavishan', 'S. Logesh', 'K. Mayuran',
+        'R. Thileepan', 'A. Harish', 'M. Sameer', 'V. Gowtham', 'S. Pravin', 'K. Jathushan', 'T. Abishan', 'R. Nithushan', 'P. Yaliniyan', 'S. Piriyan'
+      ]),
+      ...buildSquad('team-kurumankadu', 'Kurumankadu Kings', 'Kurumankadu', 3001, [
+        'R. Mathushan', 'S. Kirishan', 'T. Vinojan', 'K. Sutharsan', 'P. Nishanthan', 'N. Gajendran', 'V. Pirashanth', 'R. Kokulan',
+        'S. Mayooran', 'K. Elango', 'T. Thavaseelan', 'M. Sajeepan', 'P. Arunan', 'S. Dilshan', 'V. Kajan', 'R. Suren'
+      ]),
+      ...buildSquad('team-nelukkulam', 'Nelukkulam Royals', 'Nelukkulam', 4001, [
+        'S. Kajenthiran', 'N. Pavithran', 'K. Mathivanan', 'R. Jegatheesan', 'T. Uthayakumar', 'V. Saravanan',
+        'P. Karthikeyan', 'S. Nimalan', 'M. Senthuran', 'K. Vasanthan', 'R. Pirabaharan', 'T. Kugathasan'
+      ]),
+      ...buildSquad('team-thandikulam', 'Thandikulam Tigers', 'Thandikulam', 5001, [
+        'V. Dilakshan', 'P. Sugirthan', 'S. Rajeevan', 'K. Thamilmaran', 'T. Nanthakumar', 'R. Jeyaseelan', 'N. Piradeep', 'S. Kirubakaran', 'V. Mathialagan',
+        'P. Senthil', 'K. Gopinath', 'T. Sivakumar', 'R. Balakrishnan', 'S. Maheswaran', 'N. Tharushan', 'K. Nirosh', 'S. Abilash', 'V. Tharun'
+      ]),
+      ...buildSquad('team-cheddikulam', 'Cheddikulam Warriors', 'Cheddikulam', 6001, [
+        'M. Niyas', 'A. Rizwan', 'M. Farhan', 'S. Ramesh', 'R. Ashraff', 'M. Naufal', 'K. Suresh',
+        'A. Safraz', 'M. Ilham', 'T. Vignesh', 'M. Aashiq', 'R. Imthiyas', 'M. Anas', 'A. Fayas'
+      ]),
+      ...buildSquad('team-omanthai', 'Omanthai United', 'Omanthai', 7001, [
+        'T. Vinojan', 'S. Anushan', 'V. Tharsan', 'P. Kajanthan', 'N. Sivaruban', 'R. Janahan', 'K. Piradeep', 'S. Mayuran',
+        'T. Gobinath', 'V. Roshan', 'P. Mathan', 'N. Dinesh', 'S. Jeyan', 'R. Kabilan', 'K. Suthan'
+      ]),
+      ...buildSquad('team-poovarasankulam', 'Poovarasankulam XI', 'Poovarasankulam', 8001, [
+        'N. Pavithran', 'S. Kugathas', 'R. Vino', 'K. Pradeep', 'T. Saran', 'V. Nitharsan',
+        'P. Ajith', 'S. Luxman', 'M. Razeek', 'K. Tharsan', 'R. Naveen', 'S. Pirasanth'
+      ])
+    ];
+
+    const initialTournaments = [
+      {
+        id: 'trn-101',
+        code: '#SPX-T26',
+        name: 'Vavuniya District Premier Cup',
+        organizerTeamId: 'team-rafa',
+        organizerName: 'Rafa CC',
+        venue: 'Vavuniya Town Ground',
+        status: 'Ongoing',
+        progress: 68,
+        stage: 'Quarter-Finals',
+        format: '10 Overs • Softball',
+        dates: 'Nov 28 – Dec 14, 2026',
+        teamsCount: 16,
+        participatingIds: ['team-rafa', 'team-strikers', 'team-kurumankadu', 'team-thandikulam', 'team-cheddikulam'],
+        champion: null
+      },
+      {
+        id: 'trn-102',
+        code: '#SPX-T25',
+        name: 'Vavuniya Super League T20',
+        organizerTeamId: null,
+        organizerName: 'Vavuniya Cricket Board',
+        venue: 'Urban Council Ground',
+        status: 'Ongoing',
+        progress: 45,
+        stage: 'Group Stage',
+        format: '20 Overs • Leather Ball',
+        dates: 'Nov 15 – Dec 22, 2026',
+        teamsCount: 12,
+        participatingIds: ['team-strikers', 'team-rafa', 'team-nelukkulam', 'team-omanthai'],
+        champion: null
+      },
+      {
+        id: 'trn-103',
+        code: '#SPX-T24',
+        name: 'Thandikulam Floodlight 8s',
+        organizerTeamId: 'team-thandikulam',
+        organizerName: 'Thandikulam Tigers',
+        venue: 'Thandikulam Ground',
+        status: 'Ongoing',
+        progress: 82,
+        stage: 'Semi-Finals',
+        format: '8 Overs • Floodlight',
+        dates: 'Dec 01 – Dec 08, 2026',
+        teamsCount: 12,
+        participatingIds: ['team-thandikulam', 'team-omanthai', 'team-kurumankadu', 'team-rafa'],
+        champion: null
+      },
+      {
+        id: 'trn-104',
+        code: '#SPX-T19',
+        name: 'Rafa Challenge Trophy 2025',
+        organizerTeamId: 'team-rafa',
+        organizerName: 'Rafa CC',
+        venue: 'Vavuniya Town Ground',
+        status: 'Completed',
+        progress: 100,
+        stage: 'Completed',
+        format: '10 Overs • Softball',
+        dates: 'Aug 10 – Aug 24, 2025',
+        teamsCount: 16,
+        participatingIds: ['team-rafa', 'team-strikers', 'team-cheddikulam'],
+        champion: 'Rafa CC'
+      },
+      {
+        id: 'trn-105',
+        code: '#SPX-T17',
+        name: 'Kurumankadu Champions Cup 2025',
+        organizerTeamId: 'team-kurumankadu',
+        organizerName: 'Kurumankadu Kings',
+        venue: 'Kurumankadu Ground',
+        status: 'Completed',
+        progress: 100,
+        stage: 'Completed',
+        format: '8 Overs • Softball',
+        dates: 'May 12 – May 20, 2025',
+        teamsCount: 14,
+        participatingIds: ['team-kurumankadu', 'team-rafa', 'team-omanthai'],
+        champion: 'Vavuniya Strikers'
+      }
+    ];
+
+    const initialRequests = [
+      {
+        id: 'req-01',
+        teamName: 'Pampaimadu United CC',
+        area: 'Pampaimadu',
+        ground: 'Pampaimadu Public Ground',
+        captain: 'S. Gobinath',
+        phone: '+94 77 623 9104',
+        playersCount: 16,
+        date: 'Dec 03, 2026',
+        mapX: 840, mapY: 730,
+        notes: 'Youth cricket club from Pampaimadu with 16 verified local players.'
+      },
+      {
+        id: 'req-02',
+        teamName: 'Settikulam Youth XI',
+        area: 'Settikulam',
+        ground: 'Settikulam Town Ground',
+        captain: 'M. Riswan',
+        phone: '+94 75 884 1130',
+        playersCount: 14,
+        date: 'Dec 04, 2026',
+        mapX: 660, mapY: 680,
+        notes: 'All 14 players are residents of Settikulam and not registered elsewhere.'
+      },
+      {
+        id: 'req-03',
+        teamName: 'Nedunkerny Titans',
+        area: 'Nedunkerny',
+        ground: 'Nedunkerny Central Ground',
+        captain: 'K. Thushyanthan',
+        phone: '+94 76 418 2209',
+        playersCount: 15,
+        date: 'Dec 05, 2026',
+        mapX: 1540, mapY: 420,
+        notes: 'Requesting Vavuniya Board affiliation ahead of 2027 Pongal Cup.'
+      }
+    ];
+
+    const initialEnquiries = [
+      {
+        id: 'enq-01',
+        subject: 'Player Dual-Team Registration Verification',
+        from: 'R. Mathushan (Kurumankadu Kings)',
+        category: 'Player Dispute',
+        date: 'Dec 05, 2026',
+        status: 'New',
+        message: 'Requesting Sportynix Vavuniya Board confirmation on whether S. Thushanthan (SPX-PL-1004) is officially cleared to play for Rafa CC this season.',
+        reply: ''
+      },
+      {
+        id: 'enq-02',
+        subject: 'Floodlight Tournament Sanction Request',
+        from: 'A. Fowzan (Rafa CC Manager)',
+        category: 'Tournament Approval',
+        date: 'Dec 04, 2026',
+        status: 'In Review',
+        message: 'Rafa CC plans to host a 2-day Floodlight Softball Tournament at Vavuniya Town Ground on Dec 26–27.',
+        reply: 'Checking ground schedule with Urban Council.'
+      },
+      {
+        id: 'enq-03',
+        subject: 'Injured Player Replacement Approval',
+        from: 'M. Rifkhan (Rafa CC Captain)',
+        category: 'Squad Update',
+        date: 'Dec 03, 2026',
+        status: 'New',
+        message: 'K. Vithushan (SPX-PL-1009) is injured. Requesting permission to add a replacement before Quarter-Finals.',
+        reply: ''
+      },
+      {
+        id: 'enq-04',
+        subject: 'Urban Council Ground Weekend Slot',
+        from: 'S. Jeyakumar (Vavuniya Strikers)',
+        category: 'Ground Booking',
+        date: 'Nov 30, 2026',
+        status: 'Resolved',
+        message: 'Requesting Saturday morning practice slots for the Super League squad.',
+        reply: 'Approved for Saturdays 6:30 AM – 9:30 AM.'
+      }
+    ];
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    const MAP_MIN_ZOOM = 0.45;
+    const MAP_MAX_ZOOM = 2.6;
+    const MAP_ZOOM_STEP = 0.2;
+
+    const state = {
+      view: 'dashboard', // 'dashboard' | 'teams' | 'team-detail' | 'tournaments' | 'players' | 'requests' | 'enquiries'
+      selectedTeamId: 'team-rafa',
+      featuredIndex: 0,
+      mapSelectedPinId: 'team-rafa',
+      mapFilter: 'All Teams',
+      mapSearch: '',
+      mapZoom: 1,
+      mapPanX: 0,
+      mapPanY: 0,
+      mapExpanded: false,
+      rightChartMode: 'stats', // 'stats' | 'players'
+      teamDetailTab: 'squad', // 'squad' | 'ongoing' | 'history'
+      tournamentTab: 'Ongoing',
+      teamSearch: '',
+      playerSearch: '',
+      playerTeamFilter: 'All',
+      playerStatusFilter: 'All',
+      selectedEnquiryId: 'enq-01',
+      teams: [...initialTeams],
+      players: [...rafaPlayers, ...otherPlayers],
+      tournaments: [...initialTournaments],
+      requests: [...initialRequests],
+      enquiries: [...initialEnquiries]
+    };
+
+    // Map drag state (non-reactive for smooth 60fps dragging)
+    let mapDrag = { active: false, moved: false, startX: 0, startY: 0, origPanX: 0, origPanY: 0 };
+    let windowMapListenersBound = false;
+
+    // =========================================================================
+    // 3. HELPER UTILITIES
+    // =========================================================================
+    function getTeam(teamId) {
+      return state.teams.find(t => t.id === teamId);
+    }
+
+    function getTeamPlayers(teamId) {
+      return state.players.filter(p => p.teamId === teamId);
+    }
+
+    function getInitials(name) {
+      if (!name) return 'SP';
+      return name
+        .replace(/\./g, '')
+        .trim()
+        .split(/\s+/)
+        .map(w => w[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase();
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getStatusPill(status) {
+      const styles = {
+        'Active - Playing': 'bg-brand-50 text-brand-700 border border-brand-100',
+        'Active': 'bg-brand-50 text-brand-700 border border-brand-100',
+        'Ongoing': 'bg-brand-50 text-brand-700 border border-brand-100',
+        'Injured': 'bg-amber-50 text-amber-700 border border-amber-100',
+        'In Review': 'bg-amber-50 text-amber-700 border border-amber-100',
+        'Inactive': 'bg-slate-100 text-slate-600 border border-slate-200',
+        'Completed': 'bg-slate-100 text-slate-600 border border-slate-200',
+        'Resolved': 'bg-brand-50 text-brand-700 border border-brand-100',
+        'Free Agent': 'bg-sky-50 text-sky-700 border border-sky-100',
+        'New': 'bg-rose-50 text-rose-700 border border-rose-100'
+      };
+      const dot = (status === 'Active - Playing' || status === 'Active' || status === 'Ongoing')
+        ? '<span class="w-1.5 h-1.5 rounded-full bg-brand-500"></span>'
+        : '';
+      return `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${styles[status] || 'bg-slate-100 text-slate-600'}">${dot}${escapeHtml(status)}</span>`;
+    }
+
+    function showToast(msg, isError = false) {
+      const container = document.getElementById('toastContainer');
+      if (!container) return;
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-lg border text-sm font-semibold fade-in ${
+        isError
+          ? 'bg-rose-600 text-white border-rose-700'
+          : 'bg-slate-900 text-white border-slate-800'
+      }`;
+      el.innerHTML = `<span class="w-2 h-2 rounded-full ${isError ? 'bg-white' : 'bg-brand-400'}"></span><span>${escapeHtml(msg)}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(6px)';
+        el.style.transition = 'all 0.2s ease';
+        setTimeout(() => el.remove(), 220);
+      }, 3000);
+    }
+
+    function copyTextToClipboard(text, label) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast(`${label} copied: ${text}`);
+      } catch (err) {
+        showToast(`Contact: ${text}`);
+      }
+    }
+
+    function refreshIcons() {
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+    }
+
+    // =========================================================================
+    // 4. TOP NAVIGATION RENDERER
+    // =========================================================================
+    function renderTopNav() {
+      const navItems = [
+        { id: 'dashboard', icon: 'layout-grid', label: 'Dashboard' },
+        { id: 'teams', icon: 'shield', label: 'Teams', match: ['teams', 'team-detail'] },
+        { id: 'tournaments', icon: 'trophy', label: 'Tournaments' },
+        { id: 'players', icon: 'users', label: 'Players' },
+        { id: 'requests', icon: 'user-plus', label: 'Requests', badge: state.requests.length },
+        { id: 'enquiries', icon: 'mail', label: 'Enquiries', badge: state.enquiries.filter(e => e.status !== 'Resolved').length }
+      ];
+
+      const navEl = document.getElementById('topIconNav');
+      if (!navEl) return;
+
+      navEl.innerHTML = navItems.map(item => {
+        const isActive = item.match ? item.match.includes(state.view) : state.view === item.id;
+        return `
+          <button onclick="navigateTo('${item.id}')" class="nav-item relative w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center transition-all ${
+            isActive
+              ? 'bg-brand-500 text-white shadow-md shadow-brand-500/25'
+              : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
+          }" aria-label="${item.label}">
+            <i data-lucide="${item.icon}" class="w-[18px] h-[18px]"></i>
+            ${item.badge > 0 ? `<span class="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold flex items-center justify-center ${
+              isActive ? 'bg-slate-900 text-white' : 'bg-brand-500 text-white'
+            } ring-2 ring-white">${item.badge}</span>` : ''}
+            <span class="nav-tooltip absolute top-full mt-2 px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-semibold whitespace-nowrap z-50 shadow-lg">
+              ${item.label}
+            </span>
+          </button>
+        `;
+      }).join('');
+
+      const notifDot = document.getElementById('headerNotifDot');
+      if (notifDot) {
+        const openEnq = state.enquiries.filter(e => e.status !== 'Resolved').length;
+        notifDot.classList.toggle('hidden', openEnq === 0);
+      }
+    }
+
+    function navigateTo(view, teamId = null) {
+      state.view = view;
+      if (teamId) {
+        state.selectedTeamId = teamId;
+        state.teamDetailTab = 'squad';
+      }
+      renderApp();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function openTeamDetail(teamId) {
+      navigateTo('team-detail', teamId);
+    }
+
+    // =========================================================================
+    // 5. MAIN RENDER CONTROLLER
+    // =========================================================================
+    function renderApp() {
+      renderTopNav();
+      const workspace = document.getElementById('mainWorkspace');
+      if (!workspace) return;
+
+      if (state.view === 'dashboard') {
+        workspace.innerHTML = renderDashboardView();
+        bindMapInteractions();
+        applyMapTransform(false);
+      } else if (state.view === 'teams') {
+        workspace.innerHTML = renderTeamsView();
+      } else if (state.view === 'team-detail') {
+        workspace.innerHTML = renderTeamDetailView();
+      } else if (state.view === 'tournaments') {
+        workspace.innerHTML = renderTournamentsView();
+      } else if (state.view === 'players') {
+        workspace.innerHTML = renderPlayersView();
+      } else if (state.view === 'requests') {
+        workspace.innerHTML = renderRequestsView();
+      } else if (state.view === 'enquiries') {
+        workspace.innerHTML = renderEnquiriesView();
+      }
+
+      refreshIcons();
+    }
+
+    // =========================================================================
+    // 6. INTERACTIVE VAVUNIYA DISTRICT DARK MAP + BENTO DASHBOARD
+    // =========================================================================
+    function getFilteredMapTeams() {
+      const q = state.mapSearch.trim().toLowerCase();
+      return state.teams.filter(team => {
+        const matchesQuery = !q ||
+          team.name.toLowerCase().includes(q) ||
+          team.area.toLowerCase().includes(q) ||
+          team.ground.toLowerCase().includes(q);
+        if (!matchesQuery) return false;
+
+        if (state.mapFilter === 'Top Ranked') return team.rank <= 4;
+        if (state.mapFilter === 'Ongoing Tournaments') {
+          return state.tournaments.some(t => t.status === 'Ongoing' && t.participatingIds.includes(team.id));
+        }
+        return true;
+      });
+    }
+
+    function renderDashboardView() {
+      const filteredMapTeams = getFilteredMapTeams();
+      if (state.featuredIndex >= state.teams.length) state.featuredIndex = 0;
+      const featuredTeam = state.teams[state.featuredIndex] || state.teams[0];
+      const featuredSquad = getTeamPlayers(featuredTeam.id);
+      const prevTeam = state.teams[(state.featuredIndex - 1 + state.teams.length) % state.teams.length];
+      const nextTeam = state.teams[(state.featuredIndex + 1) % state.teams.length];
+
+      const ongoingTournaments = state.tournaments.filter(t => t.status === 'Ongoing');
+      const spotlightTournament = ongoingTournaments[0] || state.tournaments[0];
+      const pendingRequestsCount = state.requests.length;
+      const openEnquiriesCount = state.enquiries.filter(e => e.status !== 'Resolved').length;
+      const activePlayersCount = state.players.filter(p => p.status === 'Active - Playing').length;
+      const activeRate = Math.round((activePlayersCount / Math.max(1, state.players.length)) * 100);
+
+      const topPlayers = [...state.players]
+        .sort((a, b) => (b.runs + b.wickets * 18) - (a.runs + a.wickets * 18))
+        .slice(0, 5);
+
+      const totalDistrictRuns = state.players.reduce((sum, p) => sum + p.runs, 0);
+
+      const mapHeightClass = state.mapExpanded ? 'h-[520px] sm:h-[600px]' : 'h-[340px] sm:h-[395px]';
+
+      // Build map pin markers inside the 2200x1200 world coordinate system
+      const mapPinsHtml = filteredMapTeams.map(team => {
+        const isSelected = state.mapSelectedPinId === team.id;
+        const squadCount = getTeamPlayers(team.id).length;
+        const leftPct = (team.mapX / 2200) * 100;
+        const topPct = (team.mapY / 1200) * 100;
+        return `
+          <button
+            type="button"
+            onclick="selectMapPin('${team.id}')"
+            style="left: ${leftPct}%; top: ${topPct}%;"
+            class="group absolute -translate-x-1/2 -translate-y-full z-20 focus:outline-none"
+            title="${escapeHtml(team.name)} — ${escapeHtml(team.ground)} (${squadCount} Players)"
+          >
+            <!-- Hover / Selected Floating Label -->
+            <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-1.5 rounded-xl bg-white text-slate-900 shadow-xl border border-slate-200/80 whitespace-nowrap transition-all ${
+              isSelected ? 'opacity-100 scale-100' : 'opacity-0 scale-95 group-hover:opacity-100 group-hover:scale-100 pointer-events-none'
+            }">
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-brand-500"></span>
+                <span class="text-xs font-extrabold">${escapeHtml(team.name)}</span>
+                <span class="text-[10px] font-bold text-brand-700 bg-brand-50 px-1.5 py-0.5 rounded-md">${squadCount} PL</span>
+              </div>
+              <div class="text-[10px] text-slate-500 font-medium mt-0.5 text-left">${escapeHtml(team.ground)}</div>
+            </div>
+
+            <!-- Pin Body (ArgoLogics White Circle + Green Core) -->
+            <div class="relative flex flex-col items-center">
+              ${isSelected ? '<span class="map-pin-pulse absolute inset-0 rounded-full bg-brand-400/50"></span>' : ''}
+              <div class="relative w-10 h-10 rounded-full bg-white shadow-lg flex items-center justify-center transition-transform ${
+                isSelected ? 'scale-110 ring-4 ring-brand-500/40' : 'group-hover:scale-110'
+              }">
+                <div class="w-6 h-6 rounded-full bg-brand-500 text-white flex items-center justify-center text-[10px] font-extrabold">
+                  ${escapeHtml(team.shortCode)}
+                </div>
+              </div>
+              <div class="w-0.5 h-3 bg-white/90 rounded-full shadow"></div>
+              <div class="w-2 h-1 rounded-full bg-black/50 blur-[1px]"></div>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      // Monthly bar chart heights matching ArgoLogics Sales Overview
+      const monthlyBars = [
+        { h: 38, active: false }, { h: 48, active: false }, { h: 30, active: false }, { h: 52, active: false },
+        { h: 64, active: false }, { h: 44, active: false }, { h: 58, active: false }, { h: 41, active: false },
+        { h: 68, active: false }, { h: 50, active: false },
+        { h: 62, active: true }, { h: 78, active: true }, { h: 66, active: true }, { h: 86, active: true },
+        { h: 72, active: true }, { h: 94, active: true }, { h: 81, active: true }, { h: 100, active: true },
+        { h: 88, active: true }, { h: 76, active: true },
+        { h: 54, active: false }, { h: 42, active: false }, { h: 60, active: false }, { h: 46, active: false },
+        { h: 35, active: false }, { h: 49, active: false }
+      ];
+
+      return `
+        <!-- ==================== HERO INTERACTIVE VAVUNIYA DISTRICT MAP ==================== -->
+        <section class="relative bg-mapDark rounded-[26px] ${mapHeightClass} overflow-hidden shadow-card border border-slate-800/40 select-none transition-all duration-300">
+
+          <!-- Interactive Pan & Zoom Viewport -->
+          <div id="vavuniyaMapViewport" class="w-full h-full relative overflow-hidden cursor-grab active:cursor-grabbing">
+            <!-- Scaled & Panned World Canvas (2200 x 1200 centered) -->
+            <div id="vavuniyaMapWorld" class="absolute left-1/2 top-1/2 w-[2200px] h-[1200px] origin-center" style="transform: translate(-50%, -50%) scale(1);">
+
+              <!-- Rich Dark Vector Map of Vavuniya District & Northern Province Corridors -->
+              <svg class="w-full h-full block" viewBox="0 0 2200 1200" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <pattern id="cityGrid" width="80" height="80" patternUnits="userSpaceOnUse">
+                    <path d="M 80 0 L 0 0 0 80" fill="none" stroke="#1E252D" stroke-width="1"/>
+                  </pattern>
+                  <radialGradient id="townGlow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#0A8442" stop-opacity="0.18"/>
+                    <stop offset="100%" stop-color="#171C22" stop-opacity="0"/>
+                  </radialGradient>
+                </defs>
+
+                <!-- Base Dark Canvas + Subtle Urban Grid -->
+                <rect width="2200" height="1200" fill="#171C22"/>
+                <rect width="2200" height="1200" fill="url(#cityGrid)"/>
+                <circle cx="1100" cy="600" r="460" fill="url(#townGlow)"/>
+
+                <!-- District Secondary Urban Blocks -->
+                <g fill="#1D242C" stroke="#26303B" stroke-width="1">
+                  <rect x="870" y="470" width="110" height="70" rx="8"/>
+                  <rect x="1000" y="490" width="95" height="65" rx="8"/>
+                  <rect x="1125" y="510" width="120" height="80" rx="8"/>
+                  <rect x="960" y="610" width="115" height="85" rx="8"/>
+                  <rect x="1100" y="635" width="130" height="75" rx="8"/>
+                  <rect x="740" y="590" width="105" height="80" rx="8"/>
+                  <rect x="1260" y="420" width="110" height="70" rx="8"/>
+                  <rect x="545" y="705" width="110" height="85" rx="8"/>
+                  <rect x="1315" y="675" width="120" height="80" rx="8"/>
+                  <rect x="1485" y="370" width="115" height="80" rx="8"/>
+                </g>
+
+                <!-- Waterways & Irrigation Tanks (Cyan ArgoLogics River Style) -->
+                <path d="M 120 790 C 340 770, 520 820, 740 760 C 920 710, 1040 745, 1180 710 C 1380 660, 1620 740, 2080 690" stroke="#38BDF8" stroke-width="26" stroke-linecap="round" stroke-opacity="0.72"/>
+                <path d="M 120 790 C 340 770, 520 820, 740 760 C 920 710, 1040 745, 1180 710 C 1380 660, 1620 740, 2080 690" stroke="#7DD3FC" stroke-width="8" stroke-linecap="round" stroke-opacity="0.45"/>
+
+                <!-- Vavuniya Kulam (Tank) & Pavatkulam -->
+                <path d="M 1190 590 C 1225 565, 1295 570, 1305 612 C 1314 652, 1250 672, 1205 654 C 1175 642, 1168 608, 1190 590 Z" fill="#38BDF8" fill-opacity="0.65" stroke="#7DD3FC" stroke-width="2"/>
+                <path d="M 1550 760 C 1615 735, 1685 755, 1675 805 C 1665 850, 1590 858, 1545 822 C 1525 805, 1525 772, 1550 760 Z" fill="#38BDF8" fill-opacity="0.5" stroke="#7DD3FC" stroke-width="1.5"/>
+                <path d="M 650 455 C 690 435, 745 450, 738 488 C 730 520, 675 526, 648 502 Z" fill="#38BDF8" fill-opacity="0.48"/>
+
+                <!-- Glowing Emerald Cricket Grounds & Sports Parks -->
+                <g fill="#34D399" fill-opacity="0.78" stroke="#6EE7B7" stroke-width="1.5">
+                  <!-- Vavuniya Town Ground -->
+                  <polygon points="1090,575 1152,570 1158,618 1094,625"/>
+                  <!-- Urban Council Ground -->
+                  <polygon points="1005,642 1060,646 1054,688 998,682"/>
+                  <!-- Kurumankadu Ground -->
+                  <polygon points="902,506 958,500 964,544 908,552"/>
+                  <!-- Thandikulam Ground -->
+                  <polygon points="1160,440 1218,438 1222,482 1164,485"/>
+                  <!-- Nelukkulam Ground -->
+                  <polygon points="762,622 818,620 822,664 766,668"/>
+                  <!-- Cheddikulam Stadium -->
+                  <polygon points="568,732 626,728 632,774 574,778"/>
+                  <!-- Omanthai College Ground -->
+                  <polygon points="1325,318 1380,316 1384,358 1328,362"/>
+                  <!-- Poovarasankulam Ground -->
+                  <polygon points="1352,698 1408,694 1412,738 1356,742"/>
+                  <!-- Nedunkerny Ground -->
+                  <polygon points="1518,398 1568,395 1572,438 1522,442" fill-opacity="0.42"/>
+                </g>
+
+                <!-- Major District Highways (A9 Jaffna-Kandy, A30 Mannar, Mullaitivu Rd, Horowpathana Rd) -->
+                <g stroke="#2D3743" stroke-linecap="round" stroke-linejoin="round" fill="none">
+                  <!-- A9 Highway (North-South through Omanthai -> Thandikulam -> Vavuniya -> Medawachchiya) -->
+                  <path d="M 1460 80 L 1350 340 L 1185 465 L 1105 600 L 1060 860 L 1010 1140" stroke-width="14"/>
+                  <path d="M 1460 80 L 1350 340 L 1185 465 L 1105 600 L 1060 860 L 1010 1140" stroke="#475569" stroke-width="2" stroke-dasharray="10 10"/>
+
+                  <!-- A30 Mannar Road (West through Kurumankadu -> Nelukkulam -> Pampaimadu -> Cheddikulam) -->
+                  <path d="M 1105 600 L 930 530 L 790 645 L 595 755 L 180 860" stroke-width="11"/>
+
+                  <!-- Mullaitivu / Nedunkerny Road (Northeast) -->
+                  <path d="M 1185 465 L 1540 420 L 1940 240" stroke-width="9"/>
+
+                  <!-- Horowpathana / Poovarasankulam Road (Southeast) -->
+                  <path d="M 1105 600 L 1380 720 L 1880 960" stroke-width="9"/>
+
+                  <!-- Secondary Cross Roads -->
+                  <path d="M 930 530 L 1185 465" stroke-width="5"/>
+                  <path d="M 790 645 L 1030 665 L 1380 720" stroke-width="5"/>
+                  <path d="M 1350 340 L 1540 420" stroke-width="5"/>
+                  <path d="M 595 755 L 840 730 L 1060 860" stroke-width="4"/>
+                </g>
+
+                <!-- Area Labels & Highway Badges -->
+                <g font-family="Plus Jakarta Sans, Inter, sans-serif" font-weight="700" letter-spacing="0.06em">
+                  <text x="1115" y="646" fill="#E2E8F0" font-size="15">VAVUNIYA TOWN</text>
+                  <text x="865" y="492" fill="#94A3B8" font-size="12">KURUMANKADU</text>
+                  <text x="1225" y="468" fill="#94A3B8" font-size="12">THANDIKULAM</text>
+                  <text x="720" y="610" fill="#94A3B8" font-size="12">NELUKKULAM</text>
+                  <text x="515" y="798" fill="#94A3B8" font-size="12">CHEDDIKULAM</text>
+                  <text x="1390" y="346" fill="#94A3B8" font-size="12">OMANTHAI</text>
+                  <text x="1395" y="758" fill="#94A3B8" font-size="12">POOVARASANKULAM</text>
+                  <text x="1520" y="382" fill="#64748B" font-size="11">NEDUNKERNY</text>
+                  <text x="800" y="758" fill="#64748B" font-size="11">PAMPAIMADU</text>
+                  <text x="1212" y="624" fill="#E0F2FE" font-size="10" opacity="0.85">VAVUNIYA KULAM</text>
+
+                  <!-- Outer Corridor Directional Markers (Visible when zoomed out) -->
+                  <text x="1420" y="135" fill="#34D399" font-size="13">↑ TO JAFFNA (A9 HIGHWAY)</text>
+                  <text x="210" y="835" fill="#34D399" font-size="13">← TO MANNAR (A30)</text>
+                  <text x="1720" y="255" fill="#34D399" font-size="13">TO MULLAITIVU ↗</text>
+                  <text x="1030" y="1095" fill="#34D399" font-size="13">↓ TO ANURADHAPURA (A9)</text>
+                </g>
+              </svg>
+
+              <!-- Interactive Team Pins Layer -->
+              <div class="absolute inset-0">
+                ${mapPinsHtml}
+              </div>
+
+            </div>
+          </div>
+
+          <!-- Floating Top-Left Search & Sort Pills (ArgoLogics Pattern) -->
+          <div class="absolute top-4 left-4 right-16 sm:right-auto z-30 flex flex-wrap items-center gap-2.5">
+            <div class="flex items-center gap-2 bg-white rounded-full px-4 h-10 shadow-pill border border-slate-200/80 w-full sm:w-64">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 shrink-0"></i>
+              <input
+                type="text"
+                value="${escapeHtml(state.mapSearch)}"
+                oninput="handleMapSearch(this.value)"
+                placeholder="Vavuniya, Sri Lanka..."
+                class="w-full bg-transparent text-xs sm:text-[13px] font-semibold text-slate-800 placeholder-slate-400 focus:outline-none"
+              />
+              ${state.mapSearch ? `<button onclick="handleMapSearch('')" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>` : ''}
+            </div>
+
+            <div class="relative flex items-center bg-white rounded-full px-3.5 h-10 shadow-pill border border-slate-200/80">
+              <span class="text-[11px] font-medium text-slate-400 mr-1.5">Show:</span>
+              <select onchange="handleMapFilter(this.value)" class="bg-transparent text-xs font-bold text-slate-800 focus:outline-none pr-2 cursor-pointer">
+                <option value="All Teams" ${state.mapFilter === 'All Teams' ? 'selected' : ''}>All Teams (${state.teams.length})</option>
+                <option value="Top Ranked" ${state.mapFilter === 'Top Ranked' ? 'selected' : ''}>Top Ranked</option>
+                <option value="Ongoing Tournaments" ${state.mapFilter === 'Ongoing Tournaments' ? 'selected' : ''}>In Tournaments</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Floating Top-Right Expand & Fit Controls -->
+          <div class="absolute top-4 right-4 z-30 flex items-center gap-2">
+            <button onclick="fitDistrictMap()" title="Fit Entire Vavuniya District" class="hidden sm:inline-flex items-center gap-1.5 h-10 px-3.5 rounded-full bg-white/95 hover:bg-white text-slate-800 text-xs font-bold shadow-pill border border-slate-200/80 transition-all">
+              <i data-lucide="compass" class="w-3.5 h-3.5 text-brand-500"></i>
+              Fit District
+            </button>
+            <button onclick="toggleMapExpand()" title="${state.mapExpanded ? 'Collapse Map' : 'Expand Map'}" class="w-10 h-10 rounded-full bg-white hover:bg-slate-50 text-slate-800 flex items-center justify-center shadow-pill border border-slate-200/80 transition-transform active:scale-95">
+              <i data-lucide="${state.mapExpanded ? 'minimize-2' : 'maximize-2'}" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <!-- Floating Bottom-Left Active Location Badge -->
+          <div class="hidden sm:flex absolute bottom-4 left-4 z-30 items-center gap-2.5 bg-slate-900/85 backdrop-blur-md text-white px-3.5 py-2 rounded-2xl border border-white/10 text-xs">
+            <span class="w-2 h-2 rounded-full bg-brand-400 animate-pulse"></span>
+            <span class="font-bold">Vavuniya District</span>
+            <span class="text-slate-400">•</span>
+            <span class="text-slate-300 font-medium">${filteredMapTeams.length} Clubs Mapped • Drag or Scroll to Zoom</span>
+          </div>
+
+          <!-- Floating Bottom-Right Zoom Controls (+ / % Reset / -) -->
+          <div class="absolute bottom-4 right-4 z-30 flex flex-col items-center bg-white rounded-full p-1 shadow-pill border border-slate-200/80">
+            <button onclick="zoomMap(1)" title="Zoom In" class="w-9 h-9 rounded-full hover:bg-slate-100 text-slate-800 flex items-center justify-center transition-colors">
+              <i data-lucide="plus" class="w-4 h-4"></i>
+            </button>
+            <button id="mapZoomReadout" onclick="resetMapView()" title="Click to Reset Zoom & Center" class="px-1.5 py-1 text-[10px] font-extrabold text-brand-700 hover:bg-brand-50 rounded-full tabular-nums transition-colors">
+              ${Math.round(state.mapZoom * 100)}%
+            </button>
+            <button onclick="zoomMap(-1)" title="Zoom Out" class="w-9 h-9 rounded-full hover:bg-slate-100 text-slate-800 flex items-center justify-center transition-colors">
+              <i data-lucide="minus" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </section>
+
+        <!-- ==================== 3-COLUMN BENTO ANALYTICS GRID (ArgoLogics Pattern) ==================== -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+          <!-- ========== LEFT COLUMN (4 cols): Teams Volume + 2x2 KPI Cards ========== -->
+          <div class="lg:col-span-4 flex flex-col gap-4">
+
+            <!-- Registered Teams Volume Card (Sparkline) -->
+            <div onclick="navigateTo('teams')" class="bg-white rounded-[22px] p-5 shadow-card hover:shadow-card-hover border border-slate-200/60 cursor-pointer transition-all">
+              <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2 text-slate-800 font-bold text-sm">
+                  <i data-lucide="shield-check" class="w-4 h-4 text-brand-500"></i>
+                  <span>Registered Teams</span>
+                </div>
+                <span class="text-slate-400 hover:text-slate-700">
+                  <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+                </span>
+              </div>
+
+              <!-- Emerald Sparkline SVG -->
+              <div class="h-14 w-full mb-3">
+                <svg class="w-full h-full" viewBox="0 0 320 60" preserveAspectRatio="none" fill="none">
+                  <defs>
+                    <linearGradient id="sparkGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#0A8442" stop-opacity="0.22"/>
+                      <stop offset="100%" stop-color="#0A8442" stop-opacity="0"/>
+                    </linearGradient>
+                  </defs>
+                  <path d="M0 44 L25 41 L50 45 L75 33 L100 36 L125 27 L150 31 L175 22 L200 25 L225 14 L250 18 L275 10 L300 15 L320 8 L320 60 L0 60 Z" fill="url(#sparkGrad)"/>
+                  <path d="M0 44 L25 41 L50 45 L75 33 L100 36 L125 27 L150 31 L175 22 L200 25 L225 14 L250 18 L275 10 L300 15 L320 8" stroke="#0A8442" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3 pt-1">
+                <div>
+                  <div class="text-3xl font-extrabold text-slate-900 tabular-nums">${state.teams.length}</div>
+                  <div class="text-xs font-medium text-slate-400 mt-0.5">Active Vavuniya clubs</div>
+                </div>
+                <div>
+                  <div class="text-3xl font-extrabold text-slate-900 tabular-nums">${activeRate}%</div>
+                  <div class="text-xs font-medium text-slate-400 mt-0.5">Verified active squad</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 2x2 Mini KPI Grid -->
+            <div class="grid grid-cols-2 gap-4 flex-1">
+              <!-- Ongoing Tournaments -->
+              <div onclick="navigateTo('tournaments')" class="bg-white rounded-[22px] p-4 shadow-card hover:shadow-card-hover border border-slate-200/60 cursor-pointer transition-all flex flex-col justify-between">
+                <div class="text-xs font-bold text-slate-700">Ongoing Tournaments</div>
+                <div class="flex items-end justify-between mt-4">
+                  <span class="text-2xl sm:text-[28px] font-extrabold text-slate-900 tabular-nums leading-none">${ongoingTournaments.length}</span>
+                  <!-- Mini Green Bars -->
+                  <div class="flex items-end gap-[3px] h-7">
+                    <span class="w-1 h-4 bg-brand-500 rounded-full"></span>
+                    <span class="w-1 h-6 bg-brand-400 rounded-full"></span>
+                    <span class="w-1 h-3 bg-brand-500 rounded-full"></span>
+                    <span class="w-1 h-7 bg-brand-500 rounded-full"></span>
+                    <span class="w-1 h-5 bg-brand-400 rounded-full"></span>
+                    <span class="w-1 h-6 bg-brand-500 rounded-full"></span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- New Team Requests -->
+              <div onclick="navigateTo('requests')" class="bg-white rounded-[22px] p-4 shadow-card hover:shadow-card-hover border border-slate-200/60 cursor-pointer transition-all flex flex-col justify-between">
+                <div class="text-xs font-bold text-slate-700">New Team Requests</div>
+                <div class="flex items-center justify-between gap-2 mt-4">
+                  <span class="text-2xl sm:text-[28px] font-extrabold text-slate-900 tabular-nums leading-none">${pendingRequestsCount}</span>
+                  <span class="px-2.5 py-1 rounded-full bg-brand-500 text-white text-[10px] font-bold whitespace-nowrap">
+                    ${pendingRequestsCount > 0 ? 'Pending review' : 'All clear'}
+                  </span>
+                </div>
+              </div>
+
+              <!-- Total Registered Players -->
+              <div onclick="navigateTo('players')" class="bg-white rounded-[22px] p-4 shadow-card hover:shadow-card-hover border border-slate-200/60 cursor-pointer transition-all flex flex-col justify-between">
+                <div class="text-xs font-bold text-slate-700">Total Players</div>
+                <div class="flex items-end justify-between mt-4">
+                  <span class="text-2xl sm:text-[28px] font-extrabold text-slate-900 tabular-nums leading-none">${state.players.length}</span>
+                  <svg class="w-12 h-7" viewBox="0 0 50 28" fill="none">
+                    <path d="M2 24 L14 16 L24 20 L36 8 L48 4" stroke="#0A8442" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </div>
+              </div>
+
+              <!-- New Board Enquiries -->
+              <div onclick="navigateTo('enquiries')" class="bg-white rounded-[22px] p-4 shadow-card hover:shadow-card-hover border border-slate-200/60 cursor-pointer transition-all flex flex-col justify-between">
+                <div class="text-xs font-bold text-slate-700">New Enquiries</div>
+                <div class="flex items-end justify-between mt-4">
+                  <span class="text-2xl sm:text-[28px] font-extrabold text-slate-900 tabular-nums leading-none">${openEnquiriesCount}</span>
+                  <span class="text-[11px] font-bold ${openEnquiriesCount > 0 ? 'text-amber-600' : 'text-brand-600'}">
+                    ${openEnquiriesCount > 0 ? 'Open tickets' : 'Resolved'}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ========== CENTER COLUMN (4 cols): Top Teams Carousel (Vehicles Card Pattern) ========== -->
+          <div class="lg:col-span-4 bg-white rounded-[22px] p-5 shadow-card border border-slate-200/60 flex flex-col justify-between">
+            <div>
+              <!-- Header -->
+              <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2 text-slate-900 font-bold text-sm">
+                  <i data-lucide="award" class="w-4 h-4 text-brand-500"></i>
+                  <span>Top Teams</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-semibold text-slate-400">${state.teams.length} Total</span>
+                  <div class="flex items-center gap-1">
+                    <button onclick="cycleFeaturedTeam(-1)" title="Previous Club" class="w-7 h-7 rounded-full border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-600 transition-colors">
+                      <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
+                    </button>
+                    <button onclick="cycleFeaturedTeam(1)" title="Next Club" class="w-7 h-7 rounded-full border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-600 transition-colors">
+                      <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 3 Mini Metric Boxes -->
+              <div class="grid grid-cols-3 gap-2.5 mb-5">
+                <div class="rounded-2xl border border-slate-100 bg-slate-50/70 p-3 text-center">
+                  <div class="text-xl font-extrabold text-slate-900 tabular-nums">${featuredSquad.length}</div>
+                  <div class="text-[11px] font-medium text-slate-400 mt-0.5">Squad</div>
+                </div>
+                <div class="rounded-2xl border border-slate-100 bg-slate-50/70 p-3 text-center">
+                  <div class="text-xl font-extrabold text-slate-900 tabular-nums">${featuredTeam.winRate}%</div>
+                  <div class="text-[11px] font-medium text-slate-400 mt-0.5">Win Rate</div>
+                </div>
+                <div class="rounded-2xl border border-slate-100 bg-slate-50/70 p-3 text-center">
+                  <div class="text-xl font-extrabold text-slate-900 tabular-nums">${featuredTeam.tournamentsCount}</div>
+                  <div class="text-[11px] font-medium text-slate-400 mt-0.5">Tournaments</div>
+                </div>
+              </div>
+
+              <!-- Carousel Stage -->
+              <div class="relative flex items-center justify-center py-3 overflow-hidden">
+                <!-- Left Ghost Club -->
+                <div onclick="cycleFeaturedTeam(-1)" class="hidden sm:flex -ml-10 w-24 h-28 rounded-2xl bg-slate-100/80 border border-slate-200/70 opacity-45 scale-90 flex-col items-center justify-center cursor-pointer hover:opacity-70 transition-all shrink-0">
+                  <span class="text-sm font-extrabold text-slate-500">${escapeHtml(prevTeam.shortCode)}</span>
+                  <span class="text-[10px] font-semibold text-slate-400 mt-1 truncate max-w-[76px]">${escapeHtml(prevTeam.name)}</span>
+                </div>
+
+                <!-- Center Featured Club Crest Card -->
+                <div onclick="openTeamDetail('${featuredTeam.id}')" class="mx-3 flex-1 max-w-[240px] rounded-3xl bg-gradient-to-b from-slate-50 to-white border border-slate-200/80 shadow-md p-4 flex flex-col items-center text-center cursor-pointer group hover:border-brand-500/50 transition-all">
+                  <div class="w-16 h-16 rounded-2xl flex items-center justify-center text-white text-xl font-extrabold shadow-lg mb-3 transition-transform group-hover:scale-105" style="background-color: ${featuredTeam.accent};">
+                    ${escapeHtml(featuredTeam.shortCode)}
+                  </div>
+                  <div class="text-base font-extrabold text-slate-900 group-hover:text-brand-600 transition-colors">${escapeHtml(featuredTeam.name)}</div>
+                  <div class="text-[11px] font-semibold text-slate-400 mt-0.5">${escapeHtml(featuredTeam.area)}</div>
+                  <div class="mt-2 inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-500">
+                    <span>${escapeHtml(featuredTeam.code)}</span>
+                    <span>•</span>
+                    <span class="text-brand-600">Active</span>
+                  </div>
+                  <div class="mt-3 inline-flex items-center gap-1 text-[11px] font-bold text-brand-600 bg-brand-50 px-3 py-1 rounded-full group-hover:bg-brand-500 group-hover:text-white transition-colors">
+                    <span>Inspect ${featuredSquad.length} Players</span>
+                    <i data-lucide="arrow-right" class="w-3 h-3"></i>
+                  </div>
+                </div>
+
+                <!-- Right Ghost Club -->
+                <div onclick="cycleFeaturedTeam(1)" class="hidden sm:flex -mr-10 w-24 h-28 rounded-2xl bg-slate-100/80 border border-slate-200/70 opacity-45 scale-90 flex-col items-center justify-center cursor-pointer hover:opacity-70 transition-all shrink-0">
+                  <span class="text-sm font-extrabold text-slate-500">${escapeHtml(nextTeam.shortCode)}</span>
+                  <span class="text-[10px] font-semibold text-slate-400 mt-1 truncate max-w-[76px]">${escapeHtml(nextTeam.name)}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Bottom Captain Contact Footer -->
+            <div class="pt-4 mt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-10 h-10 rounded-full bg-slate-900 text-white text-xs font-extrabold flex items-center justify-center shrink-0">
+                  ${getInitials(featuredTeam.captain)}
+                </div>
+                <div class="min-w-0">
+                  <div class="text-xs sm:text-sm font-extrabold text-slate-900 truncate">${escapeHtml(featuredTeam.captain)}</div>
+                  <div class="text-[11px] font-medium text-slate-400 truncate">${escapeHtml(featuredTeam.captainRole)}</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="focusTeamOnMap('${featuredTeam.id}')" title="Locate on Map" class="w-9 h-9 rounded-full border border-slate-200 hover:bg-brand-50 hover:text-brand-600 hover:border-brand-200 flex items-center justify-center text-slate-600 transition-colors">
+                  <i data-lucide="map-pin" class="w-4 h-4"></i>
+                </button>
+                <button onclick="copyTextToClipboard('${escapeHtml(featuredTeam.phone)}', 'Captain Phone')" title="Copy Captain Phone" class="w-9 h-9 rounded-full border border-slate-200 hover:bg-brand-50 hover:text-brand-600 hover:border-brand-200 flex items-center justify-center text-slate-600 transition-colors">
+                  <i data-lucide="phone" class="w-4 h-4"></i>
+                </button>
+                <button onclick="openTeamDetail('${featuredTeam.id}')" title="Open Club Profile" class="w-9 h-9 rounded-full border border-slate-200 hover:bg-brand-50 hover:text-brand-600 hover:border-brand-200 flex items-center justify-center text-slate-600 transition-colors">
+                  <i data-lucide="users" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- ========== RIGHT COLUMN (4 cols): Ongoing Tournament + Top Players / Stats ========== -->
+          <div class="lg:col-span-4 flex flex-col gap-4">
+
+            <!-- Ongoing Tournament Spotlight (Latest Order Pattern) -->
+            <div onclick="navigateTo('tournaments')" class="bg-white rounded-[22px] p-5 shadow-card hover:shadow-card-hover border border-slate-200/60 cursor-pointer transition-all">
+              <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2 text-slate-900 font-bold text-sm">
+                  <i data-lucide="trophy" class="w-4 h-4 text-brand-500"></i>
+                  <span>Ongoing Tournament</span>
+                </div>
+                <span class="text-xs font-bold text-slate-400 hover:text-brand-600">See all</span>
+              </div>
+
+              <div class="flex items-center justify-between gap-3">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-sm font-extrabold text-slate-900">${escapeHtml(spotlightTournament.code)}</span>
+                    <span class="px-2 py-0.5 rounded-full bg-brand-500 text-white text-[10px] font-bold">${escapeHtml(spotlightTournament.stage)}</span>
+                  </div>
+                  <div class="text-xs font-bold text-slate-700 mt-1 truncate">${escapeHtml(spotlightTournament.name)}</div>
+                  <div class="text-[11px] font-medium text-slate-400 truncate">${escapeHtml(spotlightTournament.venue)} • Host: ${escapeHtml(spotlightTournament.organizerName)}</div>
+
+                  <!-- Progress Slider -->
+                  <div class="mt-3.5 relative h-1.5 bg-slate-100 rounded-full">
+                    <div class="h-full bg-brand-500 rounded-full" style="width: ${spotlightTournament.progress}%;"></div>
+                    <span class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-slate-900 border-2 border-white shadow" style="left: ${spotlightTournament.progress}%;"></span>
+                  </div>
+                </div>
+
+                <!-- Dark Mini-Map Thumbnail -->
+                <div class="w-20 h-20 rounded-2xl bg-mapDark relative overflow-hidden shrink-0 border border-slate-800/40 flex items-center justify-center">
+                  <svg class="absolute inset-0 w-full h-full opacity-45" viewBox="0 0 80 80" fill="none">
+                    <path d="M0 24 L80 34 M28 0 L42 80 M0 60 L80 48" stroke="#475569" stroke-width="2"/>
+                    <path d="M0 68 C25 60, 50 74, 80 62" stroke="#38BDF8" stroke-width="4"/>
+                  </svg>
+                  <div class="relative z-10 w-7 h-7 rounded-full bg-brand-500 text-white flex items-center justify-center shadow-lg shadow-brand-500/40">
+                    <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Top Players & Season Stats Card (Sales Overview Pattern) -->
+            <div class="bg-white rounded-[22px] p-5 shadow-card border border-slate-200/60 flex-1 flex flex-col justify-between">
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <div class="flex items-center gap-2 text-slate-900 font-bold text-sm">
+                  <i data-lucide="bar-chart-3" class="w-4 h-4 text-brand-500"></i>
+                  <span>${state.rightChartMode === 'stats' ? 'Season Performance' : 'Top Players'}</span>
+                </div>
+                <!-- Toggle Pills -->
+                <div class="inline-flex items-center bg-slate-100 rounded-full p-0.5 text-[11px] font-bold">
+                  <button onclick="setRightChartMode('stats')" class="px-2.5 py-1 rounded-full transition-all ${
+                    state.rightChartMode === 'stats' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'
+                  }">Stats</button>
+                  <button onclick="setRightChartMode('players')" class="px-2.5 py-1 rounded-full transition-all ${
+                    state.rightChartMode === 'players' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'
+                  }">Top Players</button>
+                </div>
+              </div>
+
+              ${state.rightChartMode === 'stats' ? `
+                <div>
+                  <div class="flex items-center gap-2.5 mb-4">
+                    <span class="text-2xl sm:text-[28px] font-extrabold text-slate-900 tabular-nums tracking-tight">${totalDistrictRuns.toLocaleString()}</span>
+                    <span class="px-2 py-0.5 rounded-full bg-brand-500 text-white text-[11px] font-bold">+32.2% runs</span>
+                  </div>
+
+                  <!-- Vertical Bar Chart -->
+                  <div class="h-28 flex items-end justify-between gap-1 pt-2">
+                    ${monthlyBars.map(bar => `
+                      <div class="flex-1 rounded-full transition-all hover:opacity-80 ${
+                        bar.active ? 'bg-brand-500' : 'bg-slate-200'
+                      }" style="height: ${bar.h}%;"></div>
+                    `).join('')}
+                  </div>
+                  <div class="flex items-center justify-between text-[11px] font-semibold text-slate-400 mt-2.5 px-1">
+                    <span>Jul</span>
+                    <span>Aug</span>
+                    <span>Sep</span>
+                    <span>Oct</span>
+                    <span>Nov</span>
+                    <span>Dec</span>
+                  </div>
+                </div>
+              ` : `
+                <div class="space-y-2 mt-1">
+                  ${topPlayers.map((p, idx) => {
+                    const team = getTeam(p.teamId);
+                    return `
+                      <div onclick="openPlayerDrawer('${p.id}')" class="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 cursor-pointer transition-colors group">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                          <span class="w-5 text-[11px] font-extrabold text-slate-400">#${idx + 1}</span>
+                          <div class="w-8 h-8 rounded-full bg-brand-50 text-brand-700 font-extrabold text-[11px] flex items-center justify-center shrink-0">
+                            ${getInitials(p.name)}
+                          </div>
+                          <div class="min-w-0">
+                            <div class="text-xs font-extrabold text-slate-900 group-hover:text-brand-600 truncate">${escapeHtml(p.name)}</div>
+                            <div class="text-[10px] font-semibold text-slate-400 truncate">${escapeHtml(team ? team.name : 'Free Agent')} • ${escapeHtml(p.role)}</div>
+                          </div>
+                        </div>
+                        <div class="text-right shrink-0">
+                          <div class="text-xs font-extrabold text-slate-900 tabular-nums">${p.runs} runs</div>
+                          <div class="text-[10px] font-semibold text-brand-600 tabular-nums">${p.wickets} wkts</div>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              `}
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    // =========================================================================
+    // 7. MAP INTERACTION HANDLERS (ZOOM 45%-260%, DRAG PAN, WHEEL, FIT)
+    // =========================================================================
+    function applyMapTransform(smooth = true) {
+      const world = document.getElementById('vavuniyaMapWorld');
+      const readout = document.getElementById('mapZoomReadout');
+      if (world) {
+        world.style.transition = smooth ? 'transform 0.22s cubic-bezier(0.16, 1, 0.3, 1)' : 'none';
+        world.style.transform = `translate(calc(-50% + ${state.mapPanX}px), calc(-50% + ${state.mapPanY}px)) scale(${state.mapZoom})`;
+      }
+      if (readout) {
+        readout.textContent = `${Math.round(state.mapZoom * 100)}%`;
+      }
+    }
+
+    function zoomMap(direction) {
+      const next = +(state.mapZoom + direction * MAP_ZOOM_STEP).toFixed(2);
+      state.mapZoom = Math.max(MAP_MIN_ZOOM, Math.min(MAP_MAX_ZOOM, next));
+      applyMapTransform(true);
+    }
+
+    function resetMapView() {
+      state.mapZoom = 1;
+      state.mapPanX = 0;
+      state.mapPanY = 0;
+      applyMapTransform(true);
+      showToast('Map reset to Vavuniya Town center (100%)');
+    }
+
+    function fitDistrictMap() {
+      state.mapZoom = 0.6;
+      state.mapPanX = 0;
+      state.mapPanY = 0;
+      applyMapTransform(true);
+      showToast('Showing full Vavuniya District view (60%)');
+    }
+
+    function toggleMapExpand() {
+      state.mapExpanded = !state.mapExpanded;
+      renderApp();
+    }
+
+    function handleMapSearch(val) {
+      state.mapSearch = val;
+      renderApp();
+      const input = document.querySelector('input[placeholder="Vavuniya, Sri Lanka..."]');
+      if (input) {
+        input.focus();
+        input.setSelectionRange(val.length, val.length);
+      }
+    }
+
+    function handleMapFilter(val) {
+      state.mapFilter = val;
+      renderApp();
+    }
+
+    function selectMapPin(teamId) {
+      if (mapDrag.moved) return;
+      if (state.mapSelectedPinId === teamId) {
+        openTeamDetail(teamId);
+        return;
+      }
+      state.mapSelectedPinId = teamId;
+      const idx = state.teams.findIndex(t => t.id === teamId);
+      if (idx !== -1) state.featuredIndex = idx;
+      renderApp();
+    }
+
+    function focusTeamOnMap(teamId) {
+      const team = getTeam(teamId);
+      if (!team) return;
+      state.mapSelectedPinId = teamId;
+      state.mapZoom = 1.25;
+      state.mapPanX = Math.max(-680, Math.min(680, (1100 - team.mapX) * 1.1));
+      state.mapPanY = Math.max(-420, Math.min(420, (600 - team.mapY) * 1.1));
+      applyMapTransform(true);
+      showToast(`Centered on ${team.name} — ${team.ground}`);
+    }
+
+    function cycleFeaturedTeam(delta) {
+      state.featuredIndex = (state.featuredIndex + delta + state.teams.length) % state.teams.length;
+      const team = state.teams[state.featuredIndex];
+      if (team) {
+        state.mapSelectedPinId = team.id;
+      }
+      renderApp();
+    }
+
+    function setRightChartMode(mode) {
+      state.rightChartMode = mode;
+      renderApp();
+    }
+
+    function bindMapInteractions() {
+      const viewport = document.getElementById('vavuniyaMapViewport');
+      if (!viewport) return;
+
+      // Mouse wheel zoom
+      viewport.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const dir = e.deltaY < 0 ? 1 : -1;
+        const next = +(state.mapZoom + dir * 0.14).toFixed(2);
+        state.mapZoom = Math.max(MAP_MIN_ZOOM, Math.min(MAP_MAX_ZOOM, next));
+        applyMapTransform(false);
+      }, { passive: false });
+
+      // Mouse drag panning
+      viewport.addEventListener('mousedown', (e) => {
+        if (e.target.closest('button, input, select')) return;
+        mapDrag.active = true;
+        mapDrag.moved = false;
+        mapDrag.startX = e.clientX;
+        mapDrag.startY = e.clientY;
+        mapDrag.origPanX = state.mapPanX;
+        mapDrag.origPanY = state.mapPanY;
+        viewport.classList.add('cursor-grabbing');
+      });
+
+      // Touch drag panning
+      viewport.addEventListener('touchstart', (e) => {
+        if (e.target.closest('button, input, select') || e.touches.length !== 1) return;
+        const touch = e.touches[0];
+        mapDrag.active = true;
+        mapDrag.moved = false;
+        mapDrag.startX = touch.clientX;
+        mapDrag.startY = touch.clientY;
+        mapDrag.origPanX = state.mapPanX;
+        mapDrag.origPanY = state.mapPanY;
+      }, { passive: true });
+
+      viewport.addEventListener('touchmove', (e) => {
+        if (!mapDrag.active || e.touches.length !== 1) return;
+        const touch = e.touches[0];
+        const dx = touch.clientX - mapDrag.startX;
+        const dy = touch.clientY - mapDrag.startY;
+        if (Math.abs(dx) > 5 || Math.abs(dy) > 5) mapDrag.moved = true;
+        state.mapPanX = Math.max(-680, Math.min(680, mapDrag.origPanX + dx));
+        state.mapPanY = Math.max(-420, Math.min(420, mapDrag.origPanY + dy));
+        applyMapTransform(false);
+      }, { passive: true });
+
+      viewport.addEventListener('touchend', () => {
+        mapDrag.active = false;
+        setTimeout(() => { mapDrag.moved = false; }, 40);
+      });
+
+      // Bind global window drag listeners once
+      if (!windowMapListenersBound) {
+        windowMapListenersBound = true;
+
+        window.addEventListener('mousemove', (e) => {
+          if (!mapDrag.active) return;
+          const dx = e.clientX - mapDrag.startX;
+          const dy = e.clientY - mapDrag.startY;
+          if (Math.abs(dx) > 5 || Math.abs(dy) > 5) mapDrag.moved = true;
+          state.mapPanX = Math.max(-680, Math.min(680, mapDrag.origPanX + dx));
+          state.mapPanY = Math.max(-420, Math.min(420, mapDrag.origPanY + dy));
+          applyMapTransform(false);
+        });
+
+        window.addEventListener('mouseup', () => {
+          if (!mapDrag.active) return;
+          mapDrag.active = false;
+          const vp = document.getElementById('vavuniyaMapViewport');
+          if (vp) vp.classList.remove('cursor-grabbing');
+          setTimeout(() => { mapDrag.moved = false; }, 40);
+        });
+      }
+    }
+
+    // =========================================================================
+    // 8. TEAMS DIRECTORY VIEW
+    // =========================================================================
+    function renderTeamsView() {
+      const q = state.teamSearch.trim().toLowerCase();
+      const filtered = state.teams.filter(t =>
+        !q ||
+        t.name.toLowerCase().includes(q) ||
+        t.area.toLowerCase().includes(q) ||
+        t.captain.toLowerCase().includes(q)
+      );
+
+      return `
+        <div class="fade-in space-y-5">
+          <div class="bg-white rounded-[22px] p-5 sm:p-6 shadow-card border border-slate-200/60 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900">Vavuniya Registered Cricket Clubs</h1>
+              <p class="text-xs sm:text-sm text-slate-500 mt-1">Click any club (such as <strong>Rafa CC</strong>) to inspect its 12–20 player squad, ongoing tournaments, and tournament history.</p>
+            </div>
+            <div class="flex items-center gap-2.5">
+              <div class="flex items-center gap-2 bg-slate-100 rounded-full px-4 h-10 w-full sm:w-60">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400"></i>
+                <input
+                  type="text"
+                  value="${escapeHtml(state.teamSearch)}"
+                  oninput="state.teamSearch = this.value; renderApp();"
+                  placeholder="Search club or area..."
+                  class="bg-transparent text-xs font-semibold text-slate-800 placeholder-slate-400 focus:outline-none w-full"
+                />
+              </div>
+              <button onclick="openRegisterTeamModal()" class="h-10 px-4 rounded-full bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 shadow-sm transition-colors">
+                <i data-lucide="plus" class="w-4 h-4"></i>
+                <span>Add Club</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            ${filtered.map(team => {
+              const squad = getTeamPlayers(team.id);
+              const activeCount = squad.filter(p => p.status === 'Active - Playing').length;
+              return `
+                <div onclick="openTeamDetail('${team.id}')" class="bg-white rounded-[22px] p-5 shadow-card hover:shadow-card-hover border border-slate-200/60 cursor-pointer transition-all group flex flex-col justify-between">
+                  <div>
+                    <div class="flex items-start justify-between mb-4">
+                      <div class="w-12 h-12 rounded-2xl text-white font-extrabold text-base flex items-center justify-center shadow-md" style="background-color: ${team.accent};">
+                        ${escapeHtml(team.shortCode)}
+                      </div>
+                      ${getStatusPill(team.status)}
+                    </div>
+                    <h3 class="text-base font-extrabold text-slate-900 group-hover:text-brand-600 transition-colors">${escapeHtml(team.name)}</h3>
+                    <div class="text-xs font-medium text-slate-400 mt-0.5 flex items-center gap-1">
+                      <i data-lucide="map-pin" class="w-3.5 h-3.5 text-brand-500"></i>
+                      <span>${escapeHtml(team.area)}</span>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2 mt-4">
+                      <div class="rounded-xl bg-slate-50 p-2.5 border border-slate-100">
+                        <div class="text-lg font-extrabold text-slate-900 tabular-nums">${squad.length}</div>
+                        <div class="text-[10px] font-semibold text-slate-400">${activeCount} Active Players</div>
+                      </div>
+                      <div class="rounded-xl bg-slate-50 p-2.5 border border-slate-100">
+                        <div class="text-lg font-extrabold text-slate-900 tabular-nums">${team.winRate}%</div>
+                        <div class="text-[10px] font-semibold text-slate-400">${team.tournamentsCount} Tournaments</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span class="font-semibold text-slate-500">Capt: <strong class="text-slate-800">${escapeHtml(team.captain)}</strong></span>
+                    <span class="font-bold text-brand-600 group-hover:translate-x-0.5 transition-transform inline-flex items-center gap-1">
+                      Squad <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                    </span>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 9. TEAM DETAIL DRILL-DOWN (SQUAD 12–20 PLAYERS + ONGOING & HISTORY)
+    // =========================================================================
+    function renderTeamDetailView() {
+      const team = getTeam(state.selectedTeamId) || state.teams[0];
+      const squad = getTeamPlayers(team.id);
+      const ongoing = state.tournaments.filter(t => t.status === 'Ongoing' && (t.organizerTeamId === team.id || t.participatingIds.includes(team.id)));
+      const history = state.tournaments.filter(t => t.status === 'Completed' && (t.organizerTeamId === team.id || t.participatingIds.includes(team.id)));
+
+      return `
+        <div class="fade-in space-y-5">
+          <!-- Back Breadcrumb -->
+          <div class="flex items-center justify-between">
+            <button onclick="navigateTo('teams')" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 shadow-card border border-slate-200/60 transition-colors">
+              <i data-lucide="arrow-left" class="w-4 h-4"></i>
+              Back to All Clubs
+            </button>
+            <button onclick="openAddPlayerModal('${team.id}')" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold shadow-sm transition-colors">
+              <i data-lucide="user-plus" class="w-4 h-4"></i>
+              Add Player to ${escapeHtml(team.name)}
+            </button>
+          </div>
+
+          <!-- Team Hero Banner -->
+          <div class="bg-white rounded-[24px] p-5 sm:p-6 shadow-card border border-slate-200/60 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+            <div class="flex items-center gap-4">
+              <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-3xl text-white font-extrabold text-2xl flex items-center justify-center shadow-lg shrink-0" style="background-color: ${team.accent};">
+                ${escapeHtml(team.shortCode)}
+              </div>
+              <div>
+                <div class="flex items-center gap-2.5 flex-wrap">
+                  <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900">${escapeHtml(team.name)}</h1>
+                  ${getStatusPill(team.status)}
+                  <span class="text-xs font-bold text-slate-400">${escapeHtml(team.code)}</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-slate-500 mt-1.5">
+                  <span class="inline-flex items-center gap-1"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-brand-500"></i> ${escapeHtml(team.ground)} (${escapeHtml(team.area)})</span>
+                  <span class="inline-flex items-center gap-1"><i data-lucide="user" class="w-3.5 h-3.5 text-brand-500"></i> Captain: ${escapeHtml(team.captain)}</span>
+                  <span class="inline-flex items-center gap-1"><i data-lucide="phone" class="w-3.5 h-3.5 text-brand-500"></i> ${escapeHtml(team.phone)}</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-3 shrink-0">
+              <div class="rounded-2xl bg-slate-50 border border-slate-100 px-4 py-3 text-center">
+                <div class="text-xl font-extrabold text-slate-900 tabular-nums">${squad.length}</div>
+                <div class="text-[11px] font-semibold text-slate-400">Squad Size</div>
+              </div>
+              <div class="rounded-2xl bg-slate-50 border border-slate-100 px-4 py-3 text-center">
+                <div class="text-xl font-extrabold text-brand-600 tabular-nums">${ongoing.length}</div>
+                <div class="text-[11px] font-semibold text-slate-400">Ongoing</div>
+              </div>
+              <div class="rounded-2xl bg-slate-50 border border-slate-100 px-4 py-3 text-center">
+                <div class="text-xl font-extrabold text-slate-900 tabular-nums">${history.length}</div>
+                <div class="text-[11px] font-semibold text-slate-400">History</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-Tabs -->
+          <div class="flex items-center gap-2 overflow-x-auto pb-1">
+            <button onclick="state.teamDetailTab='squad'; renderApp();" class="px-4 py-2.5 rounded-full text-xs font-bold transition-all whitespace-nowrap ${
+              state.teamDetailTab === 'squad' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200/70'
+            }">Squad Roster (${squad.length} Players)</button>
+            <button onclick="state.teamDetailTab='ongoing'; renderApp();" class="px-4 py-2.5 rounded-full text-xs font-bold transition-all whitespace-nowrap ${
+              state.teamDetailTab === 'ongoing' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200/70'
+            }">Ongoing Tournaments (${ongoing.length})</button>
+            <button onclick="state.teamDetailTab='history'; renderApp();" class="px-4 py-2.5 rounded-full text-xs font-bold transition-all whitespace-nowrap ${
+              state.teamDetailTab === 'history' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200/70'
+            }">Tournament History (${history.length})</button>
+          </div>
+
+          <!-- Tab Content -->
+          ${state.teamDetailTab === 'squad' ? `
+            <div class="bg-white rounded-[22px] shadow-card border border-slate-200/60 overflow-hidden">
+              <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <span class="text-sm font-extrabold text-slate-900">Registered Players — Click any player to open Profile & Verification Drawer</span>
+                <span class="text-xs font-bold text-brand-600">${squad.filter(p => p.status === 'Active - Playing').length} Active</span>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                  <thead>
+                    <tr class="bg-slate-50/80 text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100">
+                      <th class="py-3 px-5">Player</th>
+                      <th class="py-3 px-4">Role</th>
+                      <th class="py-3 px-4">Area</th>
+                      <th class="py-3 px-4 text-right">Matches</th>
+                      <th class="py-3 px-4 text-right">Runs / Wkts</th>
+                      <th class="py-3 px-4">Status</th>
+                      <th class="py-3 px-5 text-right">Profile</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100 text-xs">
+                    ${squad.map(p => `
+                      <tr onclick="openPlayerDrawer('${p.id}')" class="hover:bg-brand-50/40 cursor-pointer transition-colors group">
+                        <td class="py-3.5 px-5">
+                          <div class="flex items-center gap-3">
+                            <div class="w-9 h-9 rounded-full bg-slate-900 text-white font-extrabold text-xs flex items-center justify-center shrink-0">
+                              #${p.jersey}
+                            </div>
+                            <div>
+                              <div class="font-extrabold text-slate-900 group-hover:text-brand-700 flex items-center gap-1.5">
+                                <span>${escapeHtml(p.name)}</span>
+                                ${p.isCaptain ? '<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-extrabold">CPT</span>' : ''}
+                              </div>
+                              <div class="text-[11px] text-slate-400 font-medium">${escapeHtml(p.id)}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td class="py-3.5 px-4 font-bold text-slate-700">${escapeHtml(p.role)}</td>
+                        <td class="py-3.5 px-4 font-medium text-slate-500">${escapeHtml(p.area)}</td>
+                        <td class="py-3.5 px-4 text-right font-bold text-slate-800 tabular-nums">${p.matches}</td>
+                        <td class="py-3.5 px-4 text-right font-bold text-slate-800 tabular-nums">${p.runs} / <span class="text-brand-600">${p.wickets}</span></td>
+                        <td class="py-3.5 px-4">${getStatusPill(p.status)}</td>
+                        <td class="py-3.5 px-5 text-right">
+                          <span class="inline-flex items-center gap-1 text-brand-600 font-bold">Verify <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i></span>
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ` : `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${(state.teamDetailTab === 'ongoing' ? ongoing : history).length === 0 ? `
+                <div class="md:col-span-2 bg-white rounded-[22px] p-10 text-center border border-slate-200/60 text-slate-400 text-sm font-semibold">
+                  No tournaments recorded in this category yet.
+                </div>
+              ` : (state.teamDetailTab === 'ongoing' ? ongoing : history).map(trn => `
+                <div class="bg-white rounded-[22px] p-5 shadow-card border border-slate-200/60 space-y-3">
+                  <div class="flex items-start justify-between gap-2">
+                    <div>
+                      <span class="text-[11px] font-bold text-slate-400">${escapeHtml(trn.code)} • ${escapeHtml(trn.format)}</span>
+                      <h3 class="text-base font-extrabold text-slate-900 mt-0.5">${escapeHtml(trn.name)}</h3>
+                    </div>
+                    ${getStatusPill(trn.status)}
+                  </div>
+                  <div class="flex flex-wrap gap-3 text-xs font-semibold text-slate-500">
+                    <span>Organizer: <strong class="text-slate-800">${escapeHtml(trn.organizerName)}</strong> ${trn.organizerTeamId === team.id ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-brand-50 text-brand-700 text-[10px]">Host Club</span>' : ''}</span>
+                    <span>Venue: <strong class="text-slate-800">${escapeHtml(trn.venue)}</strong></span>
+                  </div>
+                  <div class="text-xs font-medium text-slate-400">${escapeHtml(trn.dates)} • ${trn.teamsCount} Teams</div>
+                  ${trn.champion ? `<div class="pt-2 border-t border-slate-100 text-xs font-bold text-amber-700 flex items-center gap-1.5"><i data-lucide="trophy" class="w-4 h-4"></i> Champion: ${escapeHtml(trn.champion)}</div>` : `
+                    <div class="pt-2">
+                      <div class="flex justify-between text-[11px] font-bold text-slate-500 mb-1">
+                        <span>Stage: ${escapeHtml(trn.stage)}</span>
+                        <span>${trn.progress}%</span>
+                      </div>
+                      <div class="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div class="h-full bg-brand-500 rounded-full" style="width: ${trn.progress}%;"></div>
+                      </div>
+                    </div>
+                  `}
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 10. TOURNAMENTS VIEW
+    // =========================================================================
+    function renderTournamentsView() {
+      const list = state.tournaments.filter(t => t.status === state.tournamentTab);
+
+      return `
+        <div class="fade-in space-y-5">
+          <div class="bg-white rounded-[22px] p-5 sm:p-6 shadow-card border border-slate-200/60 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900">Vavuniya District Tournaments</h1>
+              <p class="text-xs sm:text-sm text-slate-500 mt-1">Track who is organizing each tournament, participating clubs, live stages, and past champions.</p>
+            </div>
+            <div class="flex items-center gap-2.5">
+              <div class="inline-flex bg-slate-100 p-1 rounded-full text-xs font-bold">
+                <button onclick="state.tournamentTab='Ongoing'; renderApp();" class="px-4 py-1.5 rounded-full transition-all ${
+                  state.tournamentTab === 'Ongoing' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
+                }">Ongoing (${state.tournaments.filter(t => t.status === 'Ongoing').length})</button>
+                <button onclick="state.tournamentTab='Completed'; renderApp();" class="px-4 py-1.5 rounded-full transition-all ${
+                  state.tournamentTab === 'Completed' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
+                }">History (${state.tournaments.filter(t => t.status === 'Completed').length})</button>
+              </div>
+              <button onclick="openCreateTournamentModal()" class="h-10 px-4 rounded-full bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors">
+                <i data-lucide="plus" class="w-4 h-4"></i>
+                <span>Host New</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            ${list.map(trn => `
+              <div class="bg-white rounded-[22px] p-5 shadow-card border border-slate-200/60 flex flex-col justify-between space-y-4">
+                <div>
+                  <div class="flex items-start justify-between gap-2 mb-2">
+                    <span class="text-xs font-extrabold text-brand-600">${escapeHtml(trn.code)}</span>
+                    ${getStatusPill(trn.status)}
+                  </div>
+                  <h3 class="text-base font-extrabold text-slate-900">${escapeHtml(trn.name)}</h3>
+                  <div class="text-xs font-semibold text-slate-500 mt-1">${escapeHtml(trn.format)} • ${escapeHtml(trn.dates)}</div>
+
+                  <div class="mt-4 space-y-2 text-xs">
+                    <div class="flex items-center justify-between py-1.5 border-b border-slate-100">
+                      <span class="text-slate-400 font-medium">Hosted By</span>
+                      ${trn.organizerTeamId
+                        ? `<button onclick="openTeamDetail('${trn.organizerTeamId}')" class="font-extrabold text-brand-600 hover:underline">${escapeHtml(trn.organizerName)}</button>`
+                        : `<span class="font-extrabold text-slate-800">${escapeHtml(trn.organizerName)}</span>`}
+                    </div>
+                    <div class="flex items-center justify-between py-1.5 border-b border-slate-100">
+                      <span class="text-slate-400 font-medium">Venue</span>
+                      <span class="font-bold text-slate-800">${escapeHtml(trn.venue)}</span>
+                    </div>
+                    <div class="flex items-center justify-between py-1.5">
+                      <span class="text-slate-400 font-medium">Teams Entered</span>
+                      <span class="font-bold text-slate-800">${trn.teamsCount} Clubs</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="text-[11px] font-bold text-slate-400 mb-2">Featured Clubs</div>
+                  <div class="flex flex-wrap gap-1.5 mb-3">
+                    ${trn.participatingIds.map(tid => {
+                      const c = getTeam(tid);
+                      return c ? `<button onclick="openTeamDetail('${c.id}')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-[11px] font-bold text-slate-700 transition-colors">${escapeHtml(c.name)}</button>` : '';
+                    }).join('')}
+                  </div>
+
+                  ${trn.champion ? `
+                    <div class="p-3 rounded-2xl bg-amber-50 border border-amber-100 flex items-center gap-2 text-xs font-extrabold text-amber-800">
+                      <i data-lucide="trophy" class="w-4 h-4 text-amber-600"></i>
+                      <span>Champion: ${escapeHtml(trn.champion)}</span>
+                    </div>
+                  ` : `
+                    <div>
+                      <div class="flex justify-between text-[11px] font-bold text-slate-600 mb-1">
+                        <span>${escapeHtml(trn.stage)}</span>
+                        <span>${trn.progress}%</span>
+                      </div>
+                      <div class="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div class="h-full bg-brand-500 rounded-full" style="width: ${trn.progress}%;"></div>
+                      </div>
+                    </div>
+                  `}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 11. PLAYERS VERIFICATION DIRECTORY VIEW
+    // =========================================================================
+    function renderPlayersView() {
+      const q = state.playerSearch.trim().toLowerCase();
+      const filtered = state.players.filter(p => {
+        const team = getTeam(p.teamId);
+        const matchesQ = !q ||
+          p.name.toLowerCase().includes(q) ||
+          p.id.toLowerCase().includes(q) ||
+          p.area.toLowerCase().includes(q) ||
+          (team && team.name.toLowerCase().includes(q));
+        const matchesTeam = state.playerTeamFilter === 'All' || p.teamId === state.playerTeamFilter;
+        const matchesStatus = state.playerStatusFilter === 'All' || p.status === state.playerStatusFilter;
+        return matchesQ && matchesTeam && matchesStatus;
+      });
+
+      return `
+        <div class="fade-in space-y-5">
+          <div class="bg-white rounded-[22px] p-5 sm:p-6 shadow-card border border-slate-200/60 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900">Player Registry & Verification</h1>
+                <p class="text-xs sm:text-sm text-slate-500 mt-1">Verify which Vavuniya club any player belongs to and check whether they are currently active or transferred.</p>
+              </div>
+              <span class="px-3.5 py-1.5 rounded-full bg-brand-50 text-brand-700 text-xs font-extrabold border border-brand-100 self-start sm:self-center">
+                Showing ${filtered.length} of ${state.players.length} Players
+              </span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="flex items-center gap-2 bg-slate-100 rounded-full px-4 h-10">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400"></i>
+                <input
+                  type="text"
+                  value="${escapeHtml(state.playerSearch)}"
+                  oninput="state.playerSearch = this.value; renderApp();"
+                  placeholder="Search player name, ID, area..."
+                  class="bg-transparent text-xs font-semibold text-slate-800 placeholder-slate-400 focus:outline-none w-full"
+                />
+              </div>
+              <select onchange="state.playerTeamFilter = this.value; renderApp();" class="h-10 px-4 rounded-full bg-slate-100 text-xs font-bold text-slate-800 focus:outline-none">
+                <option value="All">All Clubs (${state.teams.length})</option>
+                ${state.teams.map(t => `<option value="${t.id}" ${state.playerTeamFilter === t.id ? 'selected' : ''}>${escapeHtml(t.name)}</option>`).join('')}
+              </select>
+              <select onchange="state.playerStatusFilter = this.value; renderApp();" class="h-10 px-4 rounded-full bg-slate-100 text-xs font-bold text-slate-800 focus:outline-none">
+                <option value="All">All Statuses</option>
+                <option value="Active - Playing" ${state.playerStatusFilter === 'Active - Playing' ? 'selected' : ''}>Active - Playing</option>
+                <option value="Injured" ${state.playerStatusFilter === 'Injured' ? 'selected' : ''}>Injured</option>
+                <option value="Inactive" ${state.playerStatusFilter === 'Inactive' ? 'selected' : ''}>Inactive</option>
+                <option value="Free Agent" ${state.playerStatusFilter === 'Free Agent' ? 'selected' : ''}>Free Agent</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-[22px] shadow-card border border-slate-200/60 overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50/80 text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100">
+                    <th class="py-3 px-5">Player</th>
+                    <th class="py-3 px-4">Registered Club</th>
+                    <th class="py-3 px-4">Role</th>
+                    <th class="py-3 px-4">Area</th>
+                    <th class="py-3 px-4">Status</th>
+                    <th class="py-3 px-5 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-xs">
+                  ${filtered.slice(0, 60).map(p => {
+                    const team = getTeam(p.teamId);
+                    return `
+                      <tr onclick="openPlayerDrawer('${p.id}')" class="hover:bg-brand-50/40 cursor-pointer transition-colors group">
+                        <td class="py-3.5 px-5">
+                          <div class="flex items-center gap-3">
+                            <div class="w-9 h-9 rounded-full bg-brand-50 text-brand-700 font-extrabold text-xs flex items-center justify-center shrink-0">
+                              ${getInitials(p.name)}
+                            </div>
+                            <div>
+                              <div class="font-extrabold text-slate-900 group-hover:text-brand-700">${escapeHtml(p.name)}</div>
+                              <div class="text-[11px] text-slate-400 font-medium">${escapeHtml(p.id)}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td class="py-3.5 px-4 font-bold text-slate-800">${escapeHtml(team ? team.name : 'Unassigned')}</td>
+                        <td class="py-3.5 px-4 font-semibold text-slate-600">${escapeHtml(p.role)}</td>
+                        <td class="py-3.5 px-4 font-medium text-slate-500">${escapeHtml(p.area)}</td>
+                        <td class="py-3.5 px-4">${getStatusPill(p.status)}</td>
+                        <td class="py-3.5 px-5 text-right">
+                          <span class="text-brand-600 font-bold">Inspect</span>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 12. NEW TEAM REQUESTS APPROVAL VIEW
+    // =========================================================================
+    function renderRequestsView() {
+      return `
+        <div class="fade-in space-y-5">
+          <div class="bg-white rounded-[22px] p-5 sm:p-6 shadow-card border border-slate-200/60 flex items-center justify-between gap-4">
+            <div>
+              <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900">New Club Registration Requests</h1>
+              <p class="text-xs sm:text-sm text-slate-500 mt-1">Approving a club automatically registers its squad and adds a live pin on the Vavuniya District Map.</p>
+            </div>
+            <span class="px-3.5 py-1.5 rounded-full bg-brand-500 text-white text-xs font-bold">${state.requests.length} Pending</span>
+          </div>
+
+          ${state.requests.length === 0 ? `
+            <div class="bg-white rounded-[22px] p-12 text-center shadow-card border border-slate-200/60">
+              <div class="w-14 h-14 rounded-full bg-brand-50 text-brand-600 flex items-center justify-center mx-auto mb-3">
+                <i data-lucide="check-circle-2" class="w-7 h-7"></i>
+              </div>
+              <h3 class="text-base font-extrabold text-slate-900">All club requests reviewed!</h3>
+              <p class="text-xs text-slate-500 mt-1">There are no pending team registration requests at the moment.</p>
+            </div>
+          ` : `
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              ${state.requests.map(req => `
+                <div class="bg-white rounded-[22px] p-5 shadow-card border border-slate-200/60 flex flex-col justify-between space-y-4">
+                  <div>
+                    <div class="flex items-center justify-between mb-3">
+                      <span class="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-100 text-[11px] font-bold">Pending Approval</span>
+                      <span class="text-[11px] font-semibold text-slate-400">${escapeHtml(req.date)}</span>
+                    </div>
+                    <h3 class="text-lg font-extrabold text-slate-900">${escapeHtml(req.teamName)}</h3>
+                    <div class="text-xs font-semibold text-brand-600 mt-0.5">${escapeHtml(req.area)} • ${escapeHtml(req.ground)}</div>
+                    <p class="text-xs text-slate-500 mt-3 leading-relaxed">${escapeHtml(req.notes)}</p>
+
+                    <div class="mt-4 p-3 rounded-2xl bg-slate-50 border border-slate-100 space-y-1.5 text-xs">
+                      <div class="flex justify-between"><span class="text-slate-400">Captain:</span><strong class="text-slate-800">${escapeHtml(req.captain)}</strong></div>
+                      <div class="flex justify-between"><span class="text-slate-400">Phone:</span><strong class="text-slate-800">${escapeHtml(req.phone)}</strong></div>
+                      <div class="flex justify-between"><span class="text-slate-400">Squad Size:</span><strong class="text-slate-800">${req.playersCount} Players</strong></div>
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-2.5 pt-2">
+                    <button onclick="rejectTeamRequest('${req.id}')" class="h-10 rounded-full border border-slate-200 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 text-xs font-bold text-slate-600 transition-colors">
+                      Reject
+                    </button>
+                    <button onclick="approveTeamRequest('${req.id}')" class="h-10 rounded-full bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold shadow-sm transition-colors">
+                      Approve Club
+                    </button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function approveTeamRequest(reqId) {
+      const idx = state.requests.findIndex(r => r.id === reqId);
+      if (idx === -1) return;
+      const req = state.requests[idx];
+      const newTeamId = 'team-' + Date.now();
+      const shortCode = getInitials(req.teamName);
+      const newTeam = {
+        id: newTeamId,
+        name: req.teamName,
+        code: `SPX-VAV-0${state.teams.length + 1}`,
+        shortCode,
+        accent: '#0A8442',
+        area: req.area,
+        ground: req.ground,
+        mapX: req.mapX || 1080,
+        mapY: req.mapY || 560,
+        winRate: 70,
+        tournamentsCount: 1,
+        captain: req.captain,
+        captainRole: 'Captain • All-Rounder',
+        manager: req.captain,
+        phone: req.phone,
+        status: 'Active',
+        rank: state.teams.length + 1,
+        regDate: '2026-12-05'
+      };
+
+      // Add starter squad for the newly approved team
+      const starterNames = [req.captain];
+      for (let i = 2; i <= req.playersCount; i++) {
+        starterNames.push(`${req.area.slice(0, 3)} Player ${i}`);
+      }
+      const newSquad = buildSquad(newTeamId, req.teamName, req.area, 9000 + state.teams.length * 30, starterNames);
+
+      state.teams.push(newTeam);
+      state.players.push(...newSquad);
+      state.requests.splice(idx, 1);
+      state.mapSelectedPinId = newTeamId;
+
+      showToast(`${req.teamName} approved & mapped onto Vavuniya District!`);
+      renderApp();
+    }
+
+    function rejectTeamRequest(reqId) {
+      const idx = state.requests.findIndex(r => r.id === reqId);
+      if (idx === -1) return;
+      const name = state.requests[idx].teamName;
+      state.requests.splice(idx, 1);
+      showToast(`Rejected application from ${name}`, true);
+      renderApp();
+    }
+
+    // =========================================================================
+    // 13. BOARD ENQUIRIES VIEW
+    // =========================================================================
+    function renderEnquiriesView() {
+      const activeEnq = state.enquiries.find(e => e.id === state.selectedEnquiryId) || state.enquiries[0];
+
+      return `
+        <div class="fade-in grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <!-- Left List -->
+          <div class="lg:col-span-5 bg-white rounded-[22px] p-4 shadow-card border border-slate-200/60 space-y-2.5">
+            <div class="flex items-center justify-between px-2 py-1">
+              <h2 class="text-base font-extrabold text-slate-900">Board Enquiries</h2>
+              <span class="text-xs font-bold text-slate-400">${state.enquiries.length} Total</span>
+            </div>
+            ${state.enquiries.map(enq => `
+              <div onclick="state.selectedEnquiryId='${enq.id}'; renderApp();" class="p-4 rounded-2xl border cursor-pointer transition-all ${
+                activeEnq && activeEnq.id === enq.id
+                  ? 'bg-brand-50/70 border-brand-500/40 shadow-sm'
+                  : 'bg-white border-slate-100 hover:bg-slate-50'
+              }">
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <span class="text-[11px] font-bold text-brand-700">${escapeHtml(enq.category)}</span>
+                  ${getStatusPill(enq.status)}
+                </div>
+                <div class="text-sm font-extrabold text-slate-900">${escapeHtml(enq.subject)}</div>
+                <div class="text-[11px] font-medium text-slate-400 mt-1">${escapeHtml(enq.from)} • ${escapeHtml(enq.date)}</div>
+              </div>
+            `).join('')}
+          </div>
+
+          <!-- Right Detail & Reply -->
+          <div class="lg:col-span-7 bg-white rounded-[22px] p-6 shadow-card border border-slate-200/60 flex flex-col justify-between">
+            ${activeEnq ? `
+              <div>
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100">
+                  <div>
+                    <span class="text-xs font-bold text-brand-600">${escapeHtml(activeEnq.category)}</span>
+                    <h2 class="text-lg font-extrabold text-slate-900 mt-0.5">${escapeHtml(activeEnq.subject)}</h2>
+                    <p class="text-xs font-medium text-slate-400 mt-0.5">From: ${escapeHtml(activeEnq.from)} • ${escapeHtml(activeEnq.date)}</p>
+                  </div>
+                  ${getStatusPill(activeEnq.status)}
+                </div>
+
+                <div class="mt-5 p-4 rounded-2xl bg-slate-50 border border-slate-100 text-sm text-slate-700 leading-relaxed">
+                  ${escapeHtml(activeEnq.message)}
+                </div>
+
+                <div class="mt-5 space-y-2">
+                  <label class="text-xs font-extrabold text-slate-700">Sportynix Board Response / Resolution Note</label>
+                  <textarea id="enquiryReplyInput" rows="4" placeholder="Write official board response..." class="w-full rounded-2xl border border-slate-200 p-3.5 text-sm text-slate-800 focus:outline-none focus:border-brand-500">${escapeHtml(activeEnq.reply)}</textarea>
+                </div>
+              </div>
+
+              <div class="mt-5 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-end gap-2.5">
+                <button onclick="updateEnquiryStatus('${activeEnq.id}', 'In Review')" class="h-10 px-4 rounded-full border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 transition-colors">
+                  Mark In Review
+                </button>
+                <button onclick="updateEnquiryStatus('${activeEnq.id}', 'Resolved')" class="h-10 px-5 rounded-full bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold shadow-sm transition-colors">
+                  Save & Mark Resolved
+                </button>
+              </div>
+            ` : `<p class="text-sm text-slate-400">Select an enquiry to view details.</p>`}
+          </div>
+        </div>
+      `;
+    }
+
+    function updateEnquiryStatus(enqId, status) {
+      const enq = state.enquiries.find(e => e.id === enqId);
+      if (!enq) return;
+      const input = document.getElementById('enquiryReplyInput');
+      if (input) enq.reply = input.value.trim();
+      enq.status = status;
+      showToast(`Enquiry marked as ${status}`);
+      renderApp();
+    }
+
+    // =========================================================================
+    // 14. PLAYER PROFILE VERIFICATION SLIDE-OVER DRAWER
+    // =========================================================================
+    function openPlayerDrawer(playerId) {
+      const p = state.players.find(pl => pl.id === playerId);
+      if (!p) return;
+      const team = getTeam(p.teamId);
+
+      const drawer = document.getElementById('playerDrawer');
+      const backdrop = document.getElementById('playerDrawerBackdrop');
+      if (!drawer || !backdrop) return;
+
+      drawer.innerHTML = `
+        <!-- Drawer Header -->
+        <div class="px-6 py-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+          <div class="flex items-center gap-2">
+            <svg class="w-6 h-6" viewBox="0 0 100 100" fill="none">
+              <path d="M84 16H46C34 16 26 22 24 31C23.2 34.5 20.5 37.5 16 39.5L10 42C7 43.3 5 46 5 49.5C5 54 8.5 57.5 13 57.5H46L39 49.5C35.5 45.5 38.2 39 43.5 39H68L84 16Z" fill="#0A8442"/>
+              <path d="M16 84H54C66 84 74 78 76 69C76.8 65.5 79.5 62.5 84 60.5L90 58C93 56.7 95 54 95 50.5C95 46 91.5 42.5 87 42.5H54L61 50.5C64.5 54.5 61.8 61 56.5 61H32L16 84Z" fill="#0A8442"/>
+            </svg>
+            <span class="text-sm font-extrabold text-slate-900">Sportynix Player Verification</span>
+          </div>
+          <button onclick="closePlayerDrawer()" class="w-8 h-8 rounded-full hover:bg-slate-200/70 flex items-center justify-center text-slate-500">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Drawer Body -->
+        <div class="flex-1 overflow-y-auto p-6 space-y-6">
+          <div class="flex items-center gap-4">
+            <div class="w-16 h-16 rounded-2xl bg-slate-900 text-white font-extrabold text-xl flex items-center justify-center shadow-md shrink-0">
+              #${p.jersey}
+            </div>
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h2 class="text-xl font-extrabold text-slate-900">${escapeHtml(p.name)}</h2>
+                ${p.isCaptain ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-extrabold">Captain</span>' : ''}
+              </div>
+              <div class="text-xs font-semibold text-slate-400 mt-0.5">${escapeHtml(p.id)} • NIC: ${escapeHtml(p.nic)}</div>
+              <div class="mt-2">${getStatusPill(p.status)}</div>
+            </div>
+          </div>
+
+          <!-- Current Club Verification Box -->
+          <div class="p-4 rounded-2xl bg-brand-50/70 border border-brand-100 flex items-center justify-between gap-3">
+            <div>
+              <div class="text-[11px] font-bold text-brand-700 uppercase tracking-wide">Registered Club</div>
+              <div class="text-base font-extrabold text-slate-900 mt-0.5">${escapeHtml(team ? team.name : 'Free Agent')}</div>
+              <div class="text-xs font-medium text-slate-500">${escapeHtml(p.area)} • ${escapeHtml(p.role)}</div>
+            </div>
+            ${team ? `<button onclick="closePlayerDrawer(); openTeamDetail('${team.id}');" class="px-3.5 py-2 rounded-full bg-white text-brand-700 text-xs font-bold shadow-sm border border-brand-100 hover:bg-brand-500 hover:text-white transition-colors">View Club</button>` : ''}
+          </div>
+
+          <!-- Live Status Toggle -->
+          <div class="space-y-2">
+            <label class="text-xs font-extrabold text-slate-700">Live Playing Eligibility Status</label>
+            <div class="grid grid-cols-2 gap-2">
+              ${['Active - Playing', 'Inactive', 'Injured', 'Free Agent'].map(st => `
+                <button onclick="updatePlayerStatus('${p.id}', '${st}')" class="px-3 py-2.5 rounded-xl text-xs font-bold border transition-all ${
+                  p.status === st
+                    ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                }">${st}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- Career Stats -->
+          <div class="grid grid-cols-4 gap-2.5">
+            <div class="rounded-2xl bg-slate-50 border border-slate-100 p-3 text-center">
+              <div class="text-lg font-extrabold text-slate-900 tabular-nums">${p.matches}</div>
+              <div class="text-[10px] font-semibold text-slate-400">Matches</div>
+            </div>
+            <div class="rounded-2xl bg-slate-50 border border-slate-100 p-3 text-center">
+              <div class="text-lg font-extrabold text-slate-900 tabular-nums">${p.runs}</div>
+              <div class="text-[10px] font-semibold text-slate-400">Runs</div>
+            </div>
+            <div class="rounded-2xl bg-slate-50 border border-slate-100 p-3 text-center">
+              <div class="text-lg font-extrabold text-brand-600 tabular-nums">${p.wickets}</div>
+              <div class="text-[10px] font-semibold text-slate-400">Wickets</div>
+            </div>
+            <div class="rounded-2xl bg-slate-50 border border-slate-100 p-3 text-center">
+              <div class="text-lg font-extrabold text-slate-900 tabular-nums">${p.sr}</div>
+              <div class="text-[10px] font-semibold text-slate-400">Strike Rate</div>
+            </div>
+          </div>
+
+          <!-- Playing Style -->
+          <div class="rounded-2xl border border-slate-100 p-4 space-y-2 text-xs">
+            <div class="flex justify-between"><span class="text-slate-400 font-medium">Batting Style</span><strong class="text-slate-800">${escapeHtml(p.batting)}</strong></div>
+            <div class="flex justify-between"><span class="text-slate-400 font-medium">Bowling Style</span><strong class="text-slate-800">${escapeHtml(p.bowling)}</strong></div>
+          </div>
+
+          <!-- Club Transfer History -->
+          <div>
+            <h3 class="text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-3">Club Registration History</h3>
+            <div class="space-y-2.5">
+              ${(p.history || []).map(h => `
+                <div class="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-100 text-xs">
+                  <div>
+                    <div class="font-extrabold text-slate-900">${escapeHtml(h.club)}</div>
+                    <div class="text-[11px] font-medium text-slate-400">${escapeHtml(h.period)}</div>
+                  </div>
+                  ${getStatusPill(h.status)}
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+
+      backdrop.classList.remove('hidden');
+      drawer.classList.remove('hidden');
+      drawer.classList.add('flex', 'slide-in-right');
+      refreshIcons();
+    }
+
+    function closePlayerDrawer() {
+      const drawer = document.getElementById('playerDrawer');
+      const backdrop = document.getElementById('playerDrawerBackdrop');
+      if (drawer) {
+        drawer.classList.add('hidden');
+        drawer.classList.remove('flex', 'slide-in-right');
+      }
+      if (backdrop) backdrop.classList.add('hidden');
+    }
+
+    function updatePlayerStatus(playerId, newStatus) {
+      const p = state.players.find(pl => pl.id === playerId);
+      if (!p) return;
+      p.status = newStatus;
+      showToast(`${p.name} status updated to "${newStatus}"`);
+      renderApp();
+      openPlayerDrawer(playerId);
+    }
+
+    // =========================================================================
+    // 15. MODALS (REGISTER TEAM, ADD PLAYER, HOST TOURNAMENT)
+    // =========================================================================
+    function openModal(html) {
+      const backdrop = document.getElementById('modalBackdrop');
+      const content = document.getElementById('modalContent');
+      if (!backdrop || !content) return;
+      content.innerHTML = html;
+      backdrop.classList.remove('hidden');
+      refreshIcons();
+    }
+
+    function closeModal() {
+      const backdrop = document.getElementById('modalBackdrop');
+      if (backdrop) backdrop.classList.add('hidden');
+    }
+
+    function openRegisterTeamModal() {
+      openModal(`
+        <div class="p-6 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-lg font-extrabold text-slate-900">Register New Vavuniya Club</h2>
+            <button onclick="closeModal()" class="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+          <form onsubmit="submitNewTeam(event)" class="space-y-3.5 text-xs">
+            <div>
+              <label class="font-bold text-slate-700 block mb-1">Club Name</label>
+              <input id="newTeamName" required placeholder="e.g. Kovilkulam Lions CC" class="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"/>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="font-bold text-slate-700 block mb-1">Area / Town</label>
+                <input id="newTeamArea" required placeholder="e.g. Kovilkulam" class="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"/>
+              </div>
+              <div>
+                <label class="font-bold text-slate-700 block mb-1">Home Ground</label>
+                <input id="newTeamGround" required placeholder="e.g. Kovilkulam Ground" class="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"/>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="font-bold text-slate-700 block mb-1">Captain Name</label>
+                <input id="newTeamCaptain" required placeholder="e.g. S. Kajan" class="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"/>
+              </div>
+              <div>
+                <label class="font-bold text-slate-700 block mb-1">Phone Number</label>
+                <input id="newTeamPhone" required placeholder="+94 77 000 0000" class="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"/>
+              </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" onclick="closeModal()" class="h-10 px-4 rounded-full border border-slate-200 font-bold text-slate-600">Cancel</button>
+              <button type="submit" class="h-10 px-5 rounded-full bg-brand-500 hover:bg-brand-600 text-white font-bold">Register Club</button>
+            </div>
+          </form>
+        </div>
+      `);
+    }
+
+    function submitNewTeam(e) {
+      e.preventDefault();
+      const name = document.getElementById('newTeamName').value.trim();
+      const area = document.getElementById('newTeamArea').value.trim();
+      const ground = document.getElementById('newTeamGround').value.trim();
+      const captain = document.getElementById('newTeamCaptain').value.trim();
+      const phone = document.getElementById('newTeamPhone').value.trim();
+
+      const newId = 'team-' + Date.now();
+      state.teams.push({
+        id: newId,
+        name,
+        code: `SPX-VAV-0${state.teams.length + 1}`,
+        shortCode: getInitials(name),
+        accent: '#0A8442',
+        area,
+        ground,
+        mapX: 980 + Math.floor(Math.random() * 280),
+        mapY: 480 + Math.floor(Math.random() * 240),
+        winRate: 75,
+        tournamentsCount: 1,
+        captain,
+        captainRole: 'Captain • All-Rounder',
+        manager: captain,
+        phone,
+        status: 'Active',
+        rank: state.teams.length + 1,
+        regDate: '2026-12-05'
+      });
+
+      state.players.push({
+        id: `SPX-PL-${9500 + state.players.length}`,
+        teamId: newId,
+        name: captain,
+        role: 'All-Rounder',
+        status: 'Active - Playing',
+        jersey: 7,
+        area,
+        nic: '19981230XXXX',
+        batting: 'Right-hand bat',
+        bowling: 'Right-arm medium',
+        matches: 10,
+        runs: 260,
+        wickets: 12,
+        sr: 128.0,
+        isCaptain: true,
+        history: [{ period: '2026–Present', club: name, status: 'Active' }]
+      });
+
+      closeModal();
+      showToast(`${name} registered successfully!`);
+      openTeamDetail(newId);
+    }
+
+    function openAddPlayerModal(teamId) {
+      const team = getTeam(teamId);
+      openModal(`
+        <div class="p-6 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-lg font-extrabold text-slate-900">Add Player to ${escapeHtml(team ? team.name : 'Club')}</h2>
+            <button onclick="closeModal()" class="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+          <form onsubmit="submitNewPlayer(event, '${teamId}')" class="space-y-3.5 text-xs">
+            <div class="grid grid-cols-3 gap-3">
+              <div class="col-span-2">
+                <label class="font-bold text-slate-700 block mb-1">Player Full Name</label>
+                <input id="newPlName" required placeholder="e.g. M. Ashik" class="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"/>
+              </div>
+              <div>
+                <label class="font-bold text-slate-700 block mb-1">Jersey #</label>
+                <input id="newPlJersey" type="number" min="1" max="99" value="21" required class="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"/>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="font-bold text-slate-700 block mb-1">Role</label>
+                <select id="newPlRole" class="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500">
+                  <option>Batsman</option>
+                  <option>Bowler</option>
+                  <option>All-Rounder</option>
+                  <option>Wicket-Keeper</option>
+                </select>
+              </div>
+              <div>
+                <label class="font-bold text-slate-700 block mb-1">Home Area</label>
+                <input id="newPlArea" required value="${escapeHtml(team ? team.area : 'Vavuniya Town')}" class="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"/>
+              </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" onclick="closeModal()" class="h-10 px-4 rounded-full border border-slate-200 font-bold text-slate-600">Cancel</button>
+              <button type="submit" class="h-10 px-5 rounded-full bg-brand-500 hover:bg-brand-600 text-white font-bold">Add Player</button>
+            </div>
+          </form>
+        </div>
+      `);
+    }
+
+    function submitNewPlayer(e, teamId) {
+      e.preventDefault();
+      const team = getTeam(teamId);
+      const name = document.getElementById('newPlName').value.trim();
+      const jersey = Number(document.getElementById('newPlJersey').value) || 21;
+      const role = document.getElementById('newPlRole').value;
+      const area = document.getElementById('newPlArea').value.trim();
+
+      state.players.unshift({
+        id: `SPX-PL-${9600 + state.players.length}`,
+        teamId,
+        name,
+        role,
+        status: 'Active - Playing',
+        jersey,
+        area,
+        nic: '20021510XXXX',
+        batting: 'Right-hand bat',
+        bowling: role === 'Wicket-Keeper' ? 'N/A' : 'Right-arm medium',
+        matches: 1,
+        runs: 0,
+        wickets: 0,
+        sr: 0.0,
+        isCaptain: false,
+        history: [{ period: '2026–Present', club: team ? team.name : 'Club', status: 'Active' }]
+      });
+
+      closeModal();
+      showToast(`${name} added to ${team ? team.name : 'squad'}!`);
+      renderApp();
+    }
+
+    function openCreateTournamentModal() {
+      openModal(`
+        <div class="p-6 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-lg font-extrabold text-slate-900">Host New Vavuniya Tournament</h2>
+            <button onclick="closeModal()" class="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+          <form onsubmit="submitNewTournament(event)" class="space-y-3.5 text-xs">
+            <div>
+              <label class="font-bold text-slate-700 block mb-1">Tournament Name</label>
+              <input id="newTrnName" required placeholder="e.g. Vavuniya Pongal Cup 2027" class="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"/>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="font-bold text-slate-700 block mb-1">Organizer Club</label>
+                <select id="newTrnOrg" class="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500">
+                  <option value="">Vavuniya Cricket Board</option>
+                  ${state.teams.map(t => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="font-bold text-slate-700 block mb-1">Venue Ground</label>
+                <input id="newTrnVenue" required value="Vavuniya Town Ground" class="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"/>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="font-bold text-slate-700 block mb-1">Format</label>
+                <input id="newTrnFormat" required value="10 Overs • Softball" class="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"/>
+              </div>
+              <div>
+                <label class="font-bold text-slate-700 block mb-1">Dates</label>
+                <input id="newTrnDates" required value="Dec 18 – Dec 28, 2026" class="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"/>
+              </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" onclick="closeModal()" class="h-10 px-4 rounded-full border border-slate-200 font-bold text-slate-600">Cancel</button>
+              <button type="submit" class="h-10 px-5 rounded-full bg-brand-500 hover:bg-brand-600 text-white font-bold">Launch Tournament</button>
+            </div>
+          </form>
+        </div>
+      `);
+    }
+
+    function submitNewTournament(e) {
+      e.preventDefault();
+      const name = document.getElementById('newTrnName').value.trim();
+      const orgId = document.getElementById('newTrnOrg').value || null;
+      const orgTeam = orgId ? getTeam(orgId) : null;
+      const venue = document.getElementById('newTrnVenue').value.trim();
+      const format = document.getElementById('newTrnFormat').value.trim();
+      const dates = document.getElementById('newTrnDates').value.trim();
+
+      state.tournaments.unshift({
+        id: 'trn-' + Date.now(),
+        code: `#SPX-T${27 + state.tournaments.length}`,
+        name,
+        organizerTeamId: orgId,
+        organizerName: orgTeam ? orgTeam.name : 'Vavuniya Cricket Board',
+        venue,
+        status: 'Ongoing',
+        progress: 15,
+        stage: 'Opening Round',
+        format,
+        dates,
+        teamsCount: 12,
+        participatingIds: orgId ? [orgId, 'team-rafa', 'team-strikers'] : ['team-rafa', 'team-strikers', 'team-kurumankadu'],
+        champion: null
+      });
+
+      closeModal();
+      showToast(`"${name}" added to Ongoing Tournaments!`);
+      state.tournamentTab = 'Ongoing';
+      navigateTo('tournaments');
+    }
+
+    // =========================================================================
+    // 16. INITIALIZE APPLICATION
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      renderApp();
+    });
+  </script>
+</body>
+</html>

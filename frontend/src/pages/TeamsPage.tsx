@@ -1,0 +1,354 @@
+import { useState } from 'react';
+import { motion } from 'framer-motion';
+import { Search, Plus, MapPin, ArrowRight, ArrowLeft, UserPlus, User, Phone, Trophy, Link2 } from 'lucide-react';
+import type { Team, Player, Tournament } from '../types';
+import { StatusPill } from '../components/StatusPill';
+
+export function TeamsDirectoryPage({
+  teams,
+  players,
+  onOpenTeam,
+  onOpenRegisterTeam,
+  onCreateTeamFormLink
+}: {
+  teams: Team[];
+  players: Player[];
+  onOpenTeam: (teamId: string) => void;
+  onOpenRegisterTeam: () => void;
+  onCreateTeamFormLink: () => void;
+}) {
+  const [search, setSearch] = useState('');
+  const q = search.trim().toLowerCase();
+  const filtered = teams.filter(
+    (t) => !q || t.name.toLowerCase().includes(q) || t.area.toLowerCase().includes(q) || t.captain.toLowerCase().includes(q)
+  );
+
+  return (
+    <div className="space-y-5">
+      <div className="bg-white rounded-[22px] p-5 sm:p-6 shadow-card border border-slate-200/60 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900">Vavuniya Registered Cricket Clubs</h1>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
+            Inspect any club squad, ongoing tournaments, or share a timed Team Registration Form link.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2 bg-slate-100 rounded-full px-4 h-10 w-full sm:w-56">
+            <Search className="w-4 h-4 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search club or area..."
+              className="bg-transparent text-xs font-semibold text-slate-800 placeholder-slate-400 focus:outline-none w-full"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={onCreateTeamFormLink}
+            className="h-10 px-4 rounded-full border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5"
+          >
+            <Link2 className="w-3.5 h-3.5 text-brand-500" />
+            <span>Team Register Link</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenRegisterTeam}
+            className="h-10 px-4 rounded-full bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add Club</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        {filtered.map((team, idx) => {
+          const squad = players.filter((p) => p.teamId === team.id);
+          const activeCount = squad.filter((p) => p.status === 'Active - Playing').length;
+          return (
+            <motion.div
+              key={team.id}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: idx * 0.03 }}
+              whileHover={{ y: -3 }}
+              onClick={() => onOpenTeam(team.id)}
+              className="bg-white rounded-[22px] p-5 shadow-card hover:shadow-card-hover border border-slate-200/60 cursor-pointer group flex flex-col justify-between"
+            >
+              <div>
+                <div className="flex items-start justify-between mb-4">
+                  <div
+                    className="w-12 h-12 rounded-2xl text-white font-extrabold text-base flex items-center justify-center shadow-md"
+                    style={{ backgroundColor: team.accent }}
+                  >
+                    {team.shortCode}
+                  </div>
+                  <StatusPill status={team.status} />
+                </div>
+                <h3 className="text-base font-extrabold text-slate-900 group-hover:text-brand-600 transition-colors">
+                  {team.name}
+                </h3>
+                <div className="text-xs font-medium text-slate-400 mt-0.5 flex items-center gap-1">
+                  <MapPin className="w-3.5 h-3.5 text-brand-500" />
+                  <span>{team.area}</span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 mt-4">
+                  <div className="rounded-xl bg-slate-50 p-2.5 border border-slate-100">
+                    <div className="text-lg font-extrabold text-slate-900 tabular-nums">{squad.length}</div>
+                    <div className="text-[10px] font-semibold text-slate-400">{activeCount} Active Players</div>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-2.5 border border-slate-100">
+                    <div className="text-lg font-extrabold text-slate-900 tabular-nums">{team.winRate}%</div>
+                    <div className="text-[10px] font-semibold text-slate-400">{team.tournamentsCount} Tournaments</div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-500">
+                  Capt: <strong className="text-slate-800">{team.captain}</strong>
+                </span>
+                <span className="font-bold text-brand-600 group-hover:translate-x-0.5 transition-transform inline-flex items-center gap-1">
+                  Squad <ArrowRight className="w-3.5 h-3.5" />
+                </span>
+              </div>
+            </motion.div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function TeamDetailPage({
+  team,
+  players,
+  tournaments,
+  onBack,
+  onOpenPlayer,
+  onOpenAddPlayer,
+  onCreateMemberInviteLink
+}: {
+  team: Team;
+  players: Player[];
+  tournaments: Tournament[];
+  onBack: () => void;
+  onOpenPlayer: (playerId: string) => void;
+  onOpenAddPlayer: (teamId: string) => void;
+  onCreateMemberInviteLink: (teamId: string) => void;
+}) {
+  const [tab, setTab] = useState<'squad' | 'ongoing' | 'history'>('squad');
+  const squad = players.filter((p) => p.teamId === team.id);
+  const ongoing = tournaments.filter(
+    (t) => t.status === 'Ongoing' && (t.organizerTeamId === team.id || t.participatingIds.includes(team.id))
+  );
+  const history = tournaments.filter(
+    (t) => t.status === 'Completed' && (t.organizerTeamId === team.id || t.participatingIds.includes(team.id))
+  );
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 shadow-card border border-slate-200/60"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Back to All Clubs
+        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onCreateMemberInviteLink(team.id)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm"
+          >
+            <Link2 className="w-3.5 h-3.5 text-brand-400" />
+            Member Register Link
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenAddPlayer(team.id)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold shadow-sm"
+          >
+            <UserPlus className="w-4 h-4" />
+            Add Player
+          </button>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-[24px] p-5 sm:p-6 shadow-card border border-slate-200/60 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+        <div className="flex items-center gap-4">
+          <div
+            className="w-16 h-16 sm:w-20 sm:h-20 rounded-3xl text-white font-extrabold text-2xl flex items-center justify-center shadow-lg shrink-0"
+            style={{ backgroundColor: team.accent }}
+          >
+            {team.shortCode}
+          </div>
+          <div>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900">{team.name}</h1>
+              <StatusPill status={team.status} />
+              <span className="text-xs font-bold text-slate-400">{team.code}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-slate-500 mt-1.5">
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="w-3.5 h-3.5 text-brand-500" /> {team.ground} ({team.area})
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <User className="w-3.5 h-3.5 text-brand-500" /> Captain: {team.captain}
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Phone className="w-3.5 h-3.5 text-brand-500" /> {team.phone}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-3 shrink-0">
+          <div className="rounded-2xl bg-slate-50 border border-slate-100 px-4 py-3 text-center">
+            <div className="text-xl font-extrabold text-slate-900 tabular-nums">{squad.length}</div>
+            <div className="text-[11px] font-semibold text-slate-400">Squad Size</div>
+          </div>
+          <div className="rounded-2xl bg-slate-50 border border-slate-100 px-4 py-3 text-center">
+            <div className="text-xl font-extrabold text-brand-600 tabular-nums">{ongoing.length}</div>
+            <div className="text-[11px] font-semibold text-slate-400">Ongoing</div>
+          </div>
+          <div className="rounded-2xl bg-slate-50 border border-slate-100 px-4 py-3 text-center">
+            <div className="text-xl font-extrabold text-slate-900 tabular-nums">{history.length}</div>
+            <div className="text-[11px] font-semibold text-slate-400">History</div>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        {[
+          { id: 'squad', label: `Squad Roster (${squad.length} Players)` },
+          { id: 'ongoing', label: `Ongoing Tournaments (${ongoing.length})` },
+          { id: 'history', label: `Tournament History (${history.length})` }
+        ].map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setTab(t.id as 'squad' | 'ongoing' | 'history')}
+            className={`px-4 py-2.5 rounded-full text-xs font-bold transition-all whitespace-nowrap ${
+              tab === t.id ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200/70'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'squad' ? (
+        <div className="bg-white rounded-[22px] shadow-card border border-slate-200/60 overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+            <span className="text-sm font-extrabold text-slate-900">
+              Registered Players — Click any player to verify or transfer
+            </span>
+            <span className="text-xs font-bold text-brand-600">
+              {squad.filter((p) => p.status === 'Active - Playing').length} Active
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-50/80 text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100">
+                  <th className="py-3 px-5">Player</th>
+                  <th className="py-3 px-4">Role</th>
+                  <th className="py-3 px-4">Area</th>
+                  <th className="py-3 px-4 text-right">Matches</th>
+                  <th className="py-3 px-4 text-right">Runs / Wkts</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-5 text-right">Profile</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs">
+                {squad.map((p) => (
+                  <tr
+                    key={p.id}
+                    onClick={() => onOpenPlayer(p.id)}
+                    className="hover:bg-brand-50/40 cursor-pointer transition-colors group"
+                  >
+                    <td className="py-3.5 px-5">
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-full bg-slate-900 text-white font-extrabold text-xs flex items-center justify-center shrink-0">
+                          #{p.jersey}
+                        </div>
+                        <div>
+                          <div className="font-extrabold text-slate-900 group-hover:text-brand-700 flex items-center gap-1.5">
+                            <span>{p.name}</span>
+                            {p.isCaptain && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-extrabold">
+                                CPT
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-slate-400 font-medium">{p.id}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4 font-bold text-slate-700">{p.role}</td>
+                    <td className="py-3.5 px-4 font-medium text-slate-500">{p.area}</td>
+                    <td className="py-3.5 px-4 text-right font-bold text-slate-800 tabular-nums">{p.matches}</td>
+                    <td className="py-3.5 px-4 text-right font-bold text-slate-800 tabular-nums">
+                      {p.runs} / <span className="text-brand-600">{p.wickets}</span>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <StatusPill status={p.status} />
+                    </td>
+                    <td className="py-3.5 px-5 text-right text-brand-600 font-bold">Verify →</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {(tab === 'ongoing' ? ongoing : history).map((trn) => (
+            <div key={trn.id} className="bg-white rounded-[22px] p-5 shadow-card border border-slate-200/60 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <span className="text-[11px] font-bold text-slate-400">
+                    {trn.code} • {trn.format}
+                  </span>
+                  <h3 className="text-base font-extrabold text-slate-900 mt-0.5">{trn.name}</h3>
+                </div>
+                <StatusPill status={trn.status} />
+              </div>
+              <div className="flex flex-wrap gap-3 text-xs font-semibold text-slate-500">
+                <span>
+                  Organizer: <strong className="text-slate-800">{trn.organizerName}</strong>
+                </span>
+                <span>
+                  Venue: <strong className="text-slate-800">{trn.venue}</strong>
+                </span>
+              </div>
+              <div className="text-xs font-medium text-slate-400">
+                {trn.dates} • {trn.teamsCount} Teams
+              </div>
+              {trn.champion ? (
+                <div className="pt-2 border-t border-slate-100 text-xs font-bold text-amber-700 flex items-center gap-1.5">
+                  <Trophy className="w-4 h-4" /> Champion: {trn.champion}
+                </div>
+              ) : (
+                <div className="pt-2">
+                  <div className="flex justify-between text-[11px] font-bold text-slate-500 mb-1">
+                    <span>Stage: {trn.stage}</span>
+                    <span>{trn.progress}%</span>
+                  </div>
+                  <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div className="h-full bg-brand-500 rounded-full" style={{ width: `${trn.progress}%` }} />
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

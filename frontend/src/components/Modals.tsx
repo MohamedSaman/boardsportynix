@@ -1,0 +1,493 @@
+import { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { X } from 'lucide-react';
+import type { Team } from '../types';
+
+export function ModalShell({
+  open,
+  title,
+  onClose,
+  children
+}: {
+  open: boolean;
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onClick={onClose}
+          className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <motion.div
+            initial={{ scale: 0.94, opacity: 0, y: 12 }}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
+            exit={{ scale: 0.95, opacity: 0, y: 8 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-xl max-h-[90vh] overflow-y-auto p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-extrabold text-slate-900">{title}</h2>
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {children}
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+export function RegisterTeamModal({
+  open,
+  onClose,
+  onSubmit
+}: {
+  open: boolean;
+  onClose: () => void;
+  onSubmit: (data: { name: string; area: string; ground: string; captain: string; phone: string }) => Promise<void>;
+}) {
+  const [name, setName] = useState('');
+  const [area, setArea] = useState('');
+  const [ground, setGround] = useState('');
+  const [captain, setCaptain] = useState('');
+  const [phone, setPhone] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      await onSubmit({ name, area, ground, captain, phone });
+      setName('');
+      setArea('');
+      setGround('');
+      setCaptain('');
+      setPhone('');
+      onClose();
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <ModalShell open={open} title="Register New Vavuniya Club" onClose={onClose}>
+      <form onSubmit={handleSubmit} className="space-y-3.5 text-xs">
+        <div>
+          <label className="font-bold text-slate-700 block mb-1">Club Name</label>
+          <input
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Kovilkulam Lions CC"
+            className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="font-bold text-slate-700 block mb-1">Area / Town (Vavuniya)</label>
+            <input
+              required
+              list="vavuniyaAreaOptions"
+              value={area}
+              onChange={(e) => setArea(e.target.value)}
+              placeholder="e.g. Arafa Nagar or Sooduvanthapilavu"
+              className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"
+            />
+            <datalist id="vavuniyaAreaOptions">
+              <option value="Arafa Nagar" />
+              <option value="Sooduvanthapilavu" />
+              <option value="Vavuniya Town" />
+              <option value="Kudiyiruppu" />
+              <option value="Kurumankadu" />
+              <option value="Nelukkulam" />
+              <option value="Thandikulam" />
+              <option value="Cheddikulam" />
+              <option value="Omanthai" />
+              <option value="Poovarasankulam" />
+              <option value="Pampaimadu" />
+              <option value="Kovilkulam" />
+              <option value="Rambaikulam" />
+              <option value="Vairavapuliyankulam" />
+              <option value="Nedunkerny" />
+            </datalist>
+          </div>
+          <div>
+            <label className="font-bold text-slate-700 block mb-1">Home Ground</label>
+            <input
+              required
+              value={ground}
+              onChange={(e) => setGround(e.target.value)}
+              placeholder="e.g. Kovilkulam Ground"
+              className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"
+            />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="font-bold text-slate-700 block mb-1">Captain Name</label>
+            <input
+              required
+              value={captain}
+              onChange={(e) => setCaptain(e.target.value)}
+              placeholder="e.g. S. Kajan"
+              className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"
+            />
+          </div>
+          <div>
+            <label className="font-bold text-slate-700 block mb-1">Phone Number</label>
+            <input
+              required
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+94 77 000 0000"
+              className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"
+            />
+          </div>
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className="h-10 px-4 rounded-full border border-slate-200 font-bold text-slate-600">
+            Cancel
+          </button>
+          <button type="submit" disabled={loading} className="h-10 px-5 rounded-full bg-brand-500 hover:bg-brand-600 text-white font-bold">
+            {loading ? 'Saving...' : 'Register Club'}
+          </button>
+        </div>
+      </form>
+    </ModalShell>
+  );
+}
+
+export function AddPlayerModal({
+  open,
+  team,
+  onClose,
+  onSubmit
+}: {
+  open: boolean;
+  team: Team | null;
+  onClose: () => void;
+  onSubmit: (data: {
+    teamId: string;
+    name: string;
+    jersey: number;
+    role: string;
+    area: string;
+    nic: string;
+    phone: string;
+    email?: string;
+    dob?: string;
+    address?: string;
+  }) => Promise<void>;
+}) {
+  const [name, setName] = useState('');
+  const [jersey, setJersey] = useState('21');
+  const [role, setRole] = useState('Batsman');
+  const [area, setArea] = useState(team?.area || 'Vavuniya Town');
+  const [nic, setNic] = useState('');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [dob, setDob] = useState('');
+  const [address, setAddress] = useState('');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (open && team) {
+      setArea(team.area);
+      setErrorMsg(null);
+    }
+  }, [open, team]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!team) return;
+    setErrorMsg(null);
+    setLoading(true);
+    try {
+      await onSubmit({
+        teamId: team.id,
+        name,
+        jersey: Number(jersey) || 21,
+        role,
+        area: area || team.area,
+        nic: nic.trim().toUpperCase(),
+        phone,
+        email,
+        dob,
+        address
+      });
+      setName('');
+      setNic('');
+      setPhone('');
+      setEmail('');
+      setDob('');
+      setAddress('');
+      onClose();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to add player');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <ModalShell open={open} title={`Add Player to ${team ? team.name : 'Club'}`} onClose={onClose}>
+      <form onSubmit={handleSubmit} className="space-y-3.5 text-xs">
+        {errorMsg && (
+          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-bold">{errorMsg}</div>
+        )}
+        <div className="grid grid-cols-3 gap-3">
+          <div className="col-span-2">
+            <label className="font-bold text-slate-700 block mb-1">Player Full Name *</label>
+            <input
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. M. Ashik"
+              className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"
+            />
+          </div>
+          <div>
+            <label className="font-bold text-slate-700 block mb-1">Jersey # *</label>
+            <input
+              type="number"
+              min="1"
+              max="99"
+              required
+              value={jersey}
+              onChange={(e) => setJersey(e.target.value)}
+              className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"
+            />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="font-bold text-slate-700 block mb-1">NIC Number *</label>
+            <input
+              required
+              pattern="^(\d{9}[VvXx]|\d{12})$"
+              title="Enter 9 digits + V/X (e.g. 981451234V) or 12 digits (e.g. 200112345678)"
+              value={nic}
+              onChange={(e) => setNic(e.target.value)}
+              placeholder="e.g. 200112345678 or 981451234V"
+              className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold uppercase focus:outline-none focus:border-brand-500"
+            />
+          </div>
+          <div>
+            <label className="font-bold text-slate-700 block mb-1">Phone Number *</label>
+            <input
+              required
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+94 77 000 0000"
+              className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"
+            />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="font-bold text-slate-700 block mb-1">Role *</label>
+            <select
+              value={role}
+              onChange={(e) => setRole(e.target.value)}
+              className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"
+            >
+              <option>Batsman</option>
+              <option>Bowler</option>
+              <option>All-Rounder</option>
+              <option>Wicket-Keeper</option>
+            </select>
+          </div>
+          <div>
+            <label className="font-bold text-slate-700 block mb-1">Home Area *</label>
+            <input
+              required
+              value={area}
+              onChange={(e) => setArea(e.target.value)}
+              className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"
+            />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="font-bold text-slate-700 block mb-1">Date of Birth</label>
+            <input
+              type="date"
+              value={dob}
+              onChange={(e) => setDob(e.target.value)}
+              className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"
+            />
+          </div>
+          <div>
+            <label className="font-bold text-slate-700 block mb-1">Email</label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="player@sportynix.lk"
+              className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"
+            />
+          </div>
+        </div>
+        <div>
+          <label className="font-bold text-slate-700 block mb-1">Home Address</label>
+          <input
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            placeholder="Street / Grama Niladhari Division, Vavuniya"
+            className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"
+          />
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className="h-10 px-4 rounded-full border border-slate-200 font-bold text-slate-600">
+            Cancel
+          </button>
+          <button type="submit" disabled={loading} className="h-10 px-5 rounded-full bg-brand-500 hover:bg-brand-600 text-white font-bold">
+            {loading ? 'Adding...' : 'Add Player'}
+          </button>
+        </div>
+      </form>
+    </ModalShell>
+  );
+}
+
+export function HostTournamentModal({
+  open,
+  teams,
+  onClose,
+  onSubmit
+}: {
+  open: boolean;
+  teams: Team[];
+  onClose: () => void;
+  onSubmit: (data: {
+    name: string;
+    organizerTeamId: string | null;
+    venue: string;
+    format: string;
+    dates: string;
+    teamsCount: number;
+  }) => Promise<void>;
+}) {
+  const [name, setName] = useState('');
+  const [orgId, setOrgId] = useState('');
+  const [venue, setVenue] = useState('Vavuniya Town Ground');
+  const [format, setFormat] = useState('10 Overs • Softball');
+  const [dates, setDates] = useState('Dec 18 – Dec 28, 2026');
+  const [teamsCount, setTeamsCount] = useState('16');
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      await onSubmit({
+        name,
+        organizerTeamId: orgId || null,
+        venue,
+        format,
+        dates,
+        teamsCount: Number(teamsCount) || 12
+      });
+      setName('');
+      onClose();
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <ModalShell open={open} title="Host New Vavuniya Tournament" onClose={onClose}>
+      <form onSubmit={handleSubmit} className="space-y-3.5 text-xs">
+        <div>
+          <label className="font-bold text-slate-700 block mb-1">Tournament Name</label>
+          <input
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Vavuniya Pongal Cup 2027"
+            className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="font-bold text-slate-700 block mb-1">Organizer Club</label>
+            <select
+              value={orgId}
+              onChange={(e) => setOrgId(e.target.value)}
+              className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"
+            >
+              <option value="">Vavuniya Cricket Board</option>
+              {teams.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="font-bold text-slate-700 block mb-1">Venue Ground</label>
+            <input
+              required
+              value={venue}
+              onChange={(e) => setVenue(e.target.value)}
+              className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"
+            />
+          </div>
+        </div>
+        <div className="grid grid-cols-3 gap-3">
+          <div>
+            <label className="font-bold text-slate-700 block mb-1">Format</label>
+            <input
+              required
+              value={format}
+              onChange={(e) => setFormat(e.target.value)}
+              className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"
+            />
+          </div>
+          <div>
+            <label className="font-bold text-slate-700 block mb-1">Dates</label>
+            <input
+              required
+              value={dates}
+              onChange={(e) => setDates(e.target.value)}
+              className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"
+            />
+          </div>
+          <div>
+            <label className="font-bold text-slate-700 block mb-1">Max Teams</label>
+            <input
+              type="number"
+              min="4"
+              max="64"
+              value={teamsCount}
+              onChange={(e) => setTeamsCount(e.target.value)}
+              className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"
+            />
+          </div>
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className="h-10 px-4 rounded-full border border-slate-200 font-bold text-slate-600">
+            Cancel
+          </button>
+          <button type="submit" disabled={loading} className="h-10 px-5 rounded-full bg-brand-500 hover:bg-brand-600 text-white font-bold">
+            {loading ? 'Launching...' : 'Launch Tournament'}
+          </button>
+        </div>
+      </form>
+    </ModalShell>
+  );
+}

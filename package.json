@@ -1,0 +1,14 @@
+{
+  "name": "sportynix-vavuniya-board",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sportynix Vavuniya District Cricket Management System (React + Framer Motion + Python FastAPI + MongoDB)",
+  "scripts": {
+    "build:backend": "echo Python backend ready",
+    "build:frontend": "npm --prefix frontend run build",
+    "build": "npm run build:frontend",
+    "dev:backend": "backend-python\\.venv\\Scripts\\python.exe -m uvicorn app.main:app --app-dir backend-python --host 0.0.0.0 --port 4000 --reload",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "start": "backend-python\\.venv\\Scripts\\python.exe -m uvicorn app.main:app --app-dir backend-python --host 0.0.0.0 --port 4000"
+  }
+}
