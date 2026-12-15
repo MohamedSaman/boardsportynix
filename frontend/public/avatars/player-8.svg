@@ -1,0 +1,34 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 240'>
+  <defs>
+    <linearGradient id='gbg8' x1='0' y1='0' x2='0.8' y2='1'>
+      <stop offset='0%' stop-color='#4C1D95'/>
+      <stop offset='100%' stop-color='#0F172A'/>
+    </linearGradient>
+    <radialGradient id='rim8' cx='50%' cy='36%' r='52%'>
+      <stop offset='0%' stop-color='#A78BFA' stop-opacity='0.28'/>
+      <stop offset='100%' stop-color='#A78BFA' stop-opacity='0'/>
+    </radialGradient>
+  </defs>
+  <rect width='200' height='240' fill='url(#gbg8)'/>
+  <rect width='200' height='240' fill='url(#rim8)'/>
+  <path d='M18 240 C24 176, 56 162, 100 162 C144 162, 176 176, 182 240 Z' fill='#7C3AED'/>
+  <path d='M18 240 C24 196, 48 178, 66 170 L58 240 Z' fill='#000000' fill-opacity='0.18'/>
+  <path d='M182 240 C176 196, 152 178, 134 170 L142 240 Z' fill='#000000' fill-opacity='0.18'/>
+  <path d='M73 162 L100 192 L127 162 L117 156 L100 176 L83 156 Z' fill='#A78BFA'/>
+  <path d='M84 160 L100 182 L116 160' fill='none' stroke='#FFFFFF' stroke-opacity='0.65' stroke-width='2'/>
+  <rect x='84' y='128' width='32' height='36' rx='10' fill='#BA7A57'/>
+  <path d='M84 128 Q100 144 116 128 L116 142 Q100 152 84 142 Z' fill='#9A5D3D'/>
+  <ellipse cx='62' cy='98' rx='6' ry='11' fill='#9A5D3D'/>
+  <ellipse cx='138' cy='98' rx='6' ry='11' fill='#9A5D3D'/>
+  <path d='M65 82 C65 48, 135 48, 135 82 L133 108 C131 124, 117 136, 100 136 C83 136, 69 124, 67 108 Z' fill='#BA7A57'/>
+  <path d='M74 84 Q84 80 93 84' stroke='#0F172A' stroke-width='3' stroke-linecap='round' fill='none' opacity='0.85'/>
+  <path d='M107 84 Q116 80 126 84' stroke='#0F172A' stroke-width='3' stroke-linecap='round' fill='none' opacity='0.85'/>
+  <ellipse cx='84' cy='92' rx='4.2' ry='2.8' fill='#1E293B'/>
+  <ellipse cx='116' cy='92' rx='4.2' ry='2.8' fill='#1E293B'/>
+  <path d='M100 91 L97 104 L103 105' stroke='#9A5D3D' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' fill='none'/>
+  
+  <path d='M90 114 Q100 119 110 114' stroke='#7C2D12' stroke-width='2.4' stroke-linecap='round' fill='none' opacity='0.75'/>
+  <path d='M63 85 C60 46, 84 36, 102 37 C124 37, 140 50, 137 84 C133 65, 118 58, 100 60 C82 61, 68 68, 63 85 Z' fill='#0F172A'/>
+  <circle cx='130' cy='204' r='8' fill='#FFFFFF' fill-opacity='0.2'/>
+  <circle cx='130' cy='204' r='4.5' fill='#A78BFA'/>
+</svg>

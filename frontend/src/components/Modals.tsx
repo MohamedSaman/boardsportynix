@@ -190,6 +190,7 @@ export function AddPlayerModal({
     email?: string;
     dob?: string;
     address?: string;
+    avatarUrl?: string;
   }) => Promise<void>;
 }) {
   const [name, setName] = useState('');
@@ -201,6 +202,7 @@ export function AddPlayerModal({
   const [email, setEmail] = useState('');
   const [dob, setDob] = useState('');
   const [address, setAddress] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState('/avatars/player-1.svg');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -227,7 +229,8 @@ export function AddPlayerModal({
         phone,
         email,
         dob,
-        address
+        address,
+        avatarUrl
       });
       setName('');
       setNic('');
@@ -332,9 +335,12 @@ export function AddPlayerModal({
             />
           </div>
           <div>
-            <label className="font-bold text-slate-700 block mb-1">Email</label>
+            <label className="font-bold text-slate-700 block mb-1">
+              Email * <span className="text-[10px] font-medium text-slate-400">(App Verification)</span>
+            </label>
             <input
               type="email"
+              required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="player@sportynix.lk"
@@ -350,6 +356,43 @@ export function AddPlayerModal({
             placeholder="Street / Grama Niladhari Division, Vavuniya"
             className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"
           />
+        </div>
+        <div>
+          <label className="font-bold text-slate-700 block mb-1.5">Player ID Photo</label>
+          <div className="flex flex-wrap items-center gap-2">
+            {[1, 2, 3, 4, 5, 6].map((n) => {
+              const src = `/avatars/player-${n}.svg`;
+              return (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setAvatarUrl(src)}
+                  className={`w-9 h-9 rounded-xl overflow-hidden border-2 transition-all ${
+                    avatarUrl === src ? 'border-brand-500 scale-105' : 'border-slate-200 opacity-75 hover:opacity-100'
+                  }`}
+                >
+                  <img src={src} alt={`Avatar ${n}`} className="w-full h-full object-cover" />
+                </button>
+              );
+            })}
+            <label className="cursor-pointer h-9 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-bold text-slate-700 inline-flex items-center">
+              Upload Photo
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(ev) => {
+                  const file = ev.target.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    if (typeof reader.result === 'string') setAvatarUrl(reader.result);
+                  };
+                  reader.readAsDataURL(file);
+                }}
+              />
+            </label>
+          </div>
         </div>
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className="h-10 px-4 rounded-full border border-slate-200 font-bold text-slate-600">

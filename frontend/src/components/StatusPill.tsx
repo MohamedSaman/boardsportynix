@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion, useSpring } from 'framer-motion';
+import { CheckCircle2, Smartphone, ShieldAlert } from 'lucide-react';
 
 export function SportynixLogo({ className = 'w-9 h-9' }: { className?: string }) {
   return (
@@ -71,5 +72,39 @@ export function AnimatedNumber({ value, suffix = '' }: { value: number; suffix?:
       {display.toLocaleString()}
       {suffix}
     </motion.span>
+  );
+}
+
+export function AppVerifiedBadge({
+  verified,
+  statusLabel,
+  compact = false
+}: {
+  verified?: boolean;
+  statusLabel?: string;
+  compact?: boolean;
+}) {
+  const label = statusLabel || (verified ? 'App Verified' : 'Unverified');
+  if (verified || label === 'App Verified') {
+    return (
+      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+        <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+        {compact ? 'App Verified' : 'Sportynix App Verified'}
+      </span>
+    );
+  }
+  if (label === 'Partially Verified') {
+    return (
+      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap">
+        <Smartphone className="w-3 h-3 text-amber-600" />
+        Partially Verified
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap">
+      <ShieldAlert className="w-3 h-3 text-rose-600" />
+      {compact ? 'Unverified' : 'Unverified • App Login Required'}
+    </span>
   );
 }

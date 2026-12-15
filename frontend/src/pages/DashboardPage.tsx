@@ -26,6 +26,7 @@ interface DashboardPageProps {
   requests: TeamRequest[];
   enquiries: Enquiry[];
   links: RegistrationLink[];
+  canManageLinks?: boolean;
   onNavigate: (view: ViewKey) => void;
   onOpenTeam: (teamId: string) => void;
   onOpenPlayer: (playerId: string) => void;
@@ -63,6 +64,7 @@ export function DashboardPage({
   requests,
   enquiries,
   links,
+  canManageLinks = true,
   onNavigate,
   onOpenTeam,
   onOpenPlayer,
@@ -83,6 +85,7 @@ export function DashboardPage({
   const ongoingTournaments = tournaments.filter((t) => t.status === 'Ongoing');
   const spotlightTournament = ongoingTournaments[0] || tournaments[0];
   const activePlayersCount = players.filter((p) => p.status === 'Active - Playing').length;
+  const appVerifiedPlayersCount = players.filter((p) => p.appVerified).length;
   const activeRate = Math.round((activePlayersCount / Math.max(1, players.length)) * 100);
   const openEnquiriesCount = enquiries.filter((e) => e.status !== 'Resolved').length;
   const activeLinks = links.filter((l) => l.effectiveStatus === 'Active');
@@ -132,6 +135,9 @@ export function DashboardPage({
               <span className="px-2 py-0.5 rounded-full bg-brand-500 text-white text-[10px] font-bold">
                 {activeLinks.length} Active
               </span>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                {appVerifiedPlayersCount}/{players.length} App Verified
+              </span>
             </div>
             <div className="text-[11px] font-medium text-slate-400">
               {activeLinks[0]
@@ -148,13 +154,15 @@ export function DashboardPage({
           >
             <Clock className="w-3.5 h-3.5 text-brand-500" /> Manage All Links
           </button>
-          <button
-            type="button"
-            onClick={onQuickCreateLink}
-            className="h-9 px-4 rounded-full bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold shadow-sm transition-colors"
-          >
-            + Create Link with Expiry
-          </button>
+          {canManageLinks && (
+            <button
+              type="button"
+              onClick={onQuickCreateLink}
+              className="h-9 px-4 rounded-full bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold shadow-sm transition-colors"
+            >
+              + Create Link with Expiry
+            </button>
+          )}
         </div>
       </motion.section>
 
@@ -605,15 +613,17 @@ export function DashboardPage({
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span className="w-5 text-[11px] font-extrabold text-slate-400">#{idx + 1}</span>
-                        <div className="w-8 h-8 rounded-full bg-brand-50 text-brand-700 font-extrabold text-[11px] flex items-center justify-center shrink-0">
-                          {getInitials(p.name)}
-                        </div>
+                        <img
+                          src={p.avatarUrl || '/avatars/player-1.svg'}
+                          alt={p.name}
+                          className="w-9 h-9 rounded-xl object-cover bg-slate-100 border border-slate-200 shrink-0"
+                        />
                         <div className="min-w-0">
                           <div className="text-xs font-extrabold text-slate-900 group-hover:text-brand-600 truncate">
                             {p.name}
                           </div>
                           <div className="text-[10px] font-semibold text-slate-400 truncate">
-                            {club ? club.name : 'Free Agent'} • {p.role}
+                            <span className="font-mono text-brand-700">{p.id}</span> • {club ? club.name : 'Free Agent'}
                           </div>
                         </div>
                       </div>

@@ -19,6 +19,7 @@ import { formatCountdown, formatDateTime, getPublicLinkUrl } from '../utils/form
 export function LinksHubPage({
   links,
   teams,
+  canManageLinks,
   onCreateLink,
   onExtendLink,
   onToggleLink,
@@ -27,6 +28,7 @@ export function LinksHubPage({
 }: {
   links: RegistrationLink[];
   teams: Team[];
+  canManageLinks: boolean;
   onCreateLink: (type?: 'team' | 'member') => void;
   onExtendLink: (id: string, hours: number) => Promise<void>;
   onToggleLink: (id: string, isActive: boolean) => Promise<void>;
@@ -61,22 +63,24 @@ export function LinksHubPage({
             Generate shareable registration links for clubs and squad members (with NIC), each with a live expiry countdown.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onCreateLink('team')}
-            className="h-10 px-4 rounded-full bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
-          >
-            <Plus className="w-4 h-4" /> Team Register Link
-          </button>
-          <button
-            type="button"
-            onClick={() => onCreateLink('member')}
-            className="h-10 px-4 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
-          >
-            <Users className="w-3.5 h-3.5 text-brand-400" /> Member Register Link
-          </button>
-        </div>
+        {canManageLinks && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onCreateLink('team')}
+              className="h-10 px-4 rounded-full bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
+            >
+              <Plus className="w-4 h-4" /> Team Register Link
+            </button>
+            <button
+              type="button"
+              onClick={() => onCreateLink('member')}
+              className="h-10 px-4 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
+            >
+              <Users className="w-3.5 h-3.5 text-brand-400" /> Member Register Link
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Filter Tabs */}
@@ -191,36 +195,38 @@ export function LinksHubPage({
               </div>
 
               {/* Actions */}
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 text-[11px]">
-                <button
-                  type="button"
-                  onClick={() => onExtendLink(link.id, 48)}
-                  className="px-3 py-1.5 rounded-full bg-brand-50 hover:bg-brand-100 text-brand-700 font-bold inline-flex items-center gap-1"
-                >
-                  <CalendarPlus className="w-3.5 h-3.5" /> +48h Expiry
-                </button>
-                <div className="flex items-center gap-1.5">
+              {canManageLinks && (
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 text-[11px]">
                   <button
                     type="button"
-                    onClick={() => onToggleLink(link.id, !link.isActive)}
-                    className={`px-3 py-1.5 rounded-full font-bold inline-flex items-center gap-1 border ${
-                      link.isActive
-                        ? 'border-slate-200 text-slate-600 hover:bg-amber-50 hover:text-amber-700'
-                        : 'border-brand-200 bg-brand-50 text-brand-700'
-                    }`}
+                    onClick={() => onExtendLink(link.id, 48)}
+                    className="px-3 py-1.5 rounded-full bg-brand-50 hover:bg-brand-100 text-brand-700 font-bold inline-flex items-center gap-1"
                   >
-                    <Power className="w-3 h-3" /> {link.isActive ? 'Pause' : 'Enable'}
+                    <CalendarPlus className="w-3.5 h-3.5" /> +48h Expiry
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => onDeleteLink(link.id)}
-                    title="Delete Link"
-                    className="p-1.5 rounded-full border border-slate-200 text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onToggleLink(link.id, !link.isActive)}
+                      className={`px-3 py-1.5 rounded-full font-bold inline-flex items-center gap-1 border ${
+                        link.isActive
+                          ? 'border-slate-200 text-slate-600 hover:bg-amber-50 hover:text-amber-700'
+                          : 'border-brand-200 bg-brand-50 text-brand-700'
+                      }`}
+                    >
+                      <Power className="w-3 h-3" /> {link.isActive ? 'Pause' : 'Enable'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteLink(link.id)}
+                      title="Delete Link"
+                      className="p-1.5 rounded-full border border-slate-200 text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
             </motion.div>
           );
         })}

@@ -4,9 +4,11 @@ import { StatusPill } from '../components/StatusPill';
 
 export function EnquiriesPage({
   enquiries,
+  canManageEnquiries,
   onUpdateEnquiry
 }: {
   enquiries: Enquiry[];
+  canManageEnquiries: boolean;
   onUpdateEnquiry: (id: string, status: string, reply: string) => Promise<void>;
 }) {
   const [selectedId, setSelectedId] = useState(enquiries[0]?.id || '');
@@ -71,30 +73,33 @@ export function EnquiriesPage({
                 </label>
                 <textarea
                   rows={4}
+                  disabled={!canManageEnquiries}
                   value={reply}
                   onChange={(e) => setReply(e.target.value)}
                   placeholder="Write official board response..."
-                  className="w-full rounded-2xl border border-slate-200 p-3.5 text-sm text-slate-800 focus:outline-none focus:border-brand-500"
+                  className="w-full rounded-2xl border border-slate-200 p-3.5 text-sm text-slate-800 focus:outline-none focus:border-brand-500 disabled:bg-slate-50"
                 />
               </div>
             </div>
 
-            <div className="mt-5 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-end gap-2.5">
-              <button
-                type="button"
-                onClick={() => onUpdateEnquiry(activeEnq.id, 'In Review', reply)}
-                className="h-10 px-4 rounded-full border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700"
-              >
-                Mark In Review
-              </button>
-              <button
-                type="button"
-                onClick={() => onUpdateEnquiry(activeEnq.id, 'Resolved', reply)}
-                className="h-10 px-5 rounded-full bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold shadow-sm"
-              >
-                Save & Mark Resolved
-              </button>
-            </div>
+            {canManageEnquiries && (
+              <div className="mt-5 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => onUpdateEnquiry(activeEnq.id, 'In Review', reply)}
+                  className="h-10 px-4 rounded-full border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700"
+                >
+                  Mark In Review
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onUpdateEnquiry(activeEnq.id, 'Resolved', reply)}
+                  className="h-10 px-5 rounded-full bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold shadow-sm"
+                >
+                  Save & Mark Resolved
+                </button>
+              </div>
+            )}
           </>
         ) : (
           <p className="text-sm text-slate-400">Select an enquiry to view details.</p>

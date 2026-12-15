@@ -1,9 +1,12 @@
-"""Shared validation, ID generation, and link-status helpers."""
+"""Shared validation, normalization, ID generation, and mobile verification helpers."""
 
 from __future__ import annotations
 
+import json
 import re
 import secrets
+import urllib.error
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -11,6 +14,7 @@ from fastapi import HTTPException
 from pymongo.database import Database
 
 NIC_PATTERN = re.compile(r"^(\d{9}[VvXx]|\d{12})$")
+EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 ACCENT_PALETTE = [
     "#0A8442",
     "#0EA5E9",
@@ -50,6 +54,41 @@ def parse_iso_datetime(value: str) -> datetime:
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     return dt.astimezone(timezone.utc)
+
+
+def normalize_email(raw_email: str) -> str:
+    return (raw_email or "").strip().lower()
+
+
+def normalize_phone_sl(raw_phone: str) -> str:
+    """Normalize Sri Lankan phone formats (+94 77..., 077..., 77...) to digits E.164 (94XXXXXXXXX)."""
+    digits = re.sub(r"\D+", "", raw_phone or "")
+    if not digits:
+        return ""
+    if digits.startswith("0094") and len(digits) >= 13:
+        digits = "94" + digits[4:]
+    elif digits.startswith("0") and len(digits) == 10:
+        digits = "94" + digits[1:]
+    elif len(digits) == 9 and digits.startswith("7"):
+        digits = "94" + digits
+    return digits
+
+
+def validate_email_and_phone(raw_email: str, raw_phone: str, require_both: bool = True) -> tuple[str, str]:
+    email_norm = normalize_email(raw_email)
+    phone_norm = normalize_phone_sl(raw_phone)
+    if require_both:
+        if not email_norm or not EMAIL_PATTERN.match(email_norm):
+            raise HTTPException(
+                status_code=400,
+                detail="Valid player Email is required so Sportynix Mobile App login can verify the account.",
+            )
+        if not phone_norm or len(phone_norm) < 9:
+            raise HTTPException(
+                status_code=400,
+                detail="Valid Phone number is required so Sportynix Mobile App login can verify the account.",
+            )
+    return email_norm, phone_norm
 
 
 def enrich_link(doc: dict[str, Any]) -> dict[str, Any]:
@@ -130,3 +169,126 @@ def create_auto_member_link(
     }
     db.registration_links.insert_one(link_doc)
     return enrich_link(link_doc)
+
+
+def recalculate_team_verification(db: Database[dict[str, Any]], team_id: str | None) -> None:
+    """Update team verifiedPlayersCount, appVerified, and verificationStatus based on squad."""
+    if not team_id:
+        return
+    squad = list(db.players.find({"teamId": team_id}, {"appVerified": 1, "isCaptain": 1, "sportRate": 1}))
+    total = len(squad)
+    verified_players = [p for p in squad if p.get("appVerified")]
+    verified_count = len(verified_players)
+    captain_verified = any(p.get("appVerified") and p.get("isCaptain") for p in squad)
+
+    if verified_count == 0:
+        app_verified = False
+        verification_status = "Unverified"
+    elif captain_verified or verified_count >= 7 or (total > 0 and verified_count == total):
+        app_verified = True
+        verification_status = "App Verified"
+    else:
+        app_verified = False
+        verification_status = "Partially Verified"
+
+    rated = [float(p.get("sportRate") or 0) for p in verified_players if float(p.get("sportRate") or 0) > 0]
+    avg_rating = round(sum(rated) / len(rated), 1) if rated else 0.0
+
+    updates: dict[str, Any] = {
+        "verifiedPlayersCount": verified_count,
+        "appVerified": app_verified,
+        "verificationStatus": verification_status,
+    }
+    if avg_rating > 0:
+        updates["teamSportRating"] = avg_rating
+
+    db.teams.update_one({"id": team_id}, {"$set": updates})
+
+
+def _django_headers(cfg: dict[str, Any]) -> dict[str, str]:
+    api_key = str(cfg.get("apiKey") or "").strip()
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+        headers["x-api-key"] = api_key
+    return headers
+
+
+def notify_django_pending_registration(
+    db: Database[dict[str, Any]],
+    entity_type: str,
+    record: dict[str, Any],
+) -> None:
+    """Best-effort push to Django mobile backend when a team or player is registered on Board."""
+    cfg = db.mobile_sync_config.find_one({"id": 1}, {"_id": 0}) or {}
+    base_url = str(cfg.get("baseUrl") or "").strip().rstrip("/")
+    api_key = str(cfg.get("apiKey") or "").strip()
+    if not base_url or not api_key:
+        return
+
+    url = f"{base_url}/board-sync/pending-users/"
+    body = json.dumps({"entityType": entity_type, "record": record}).encode("utf-8")
+    req = urllib.request.Request(url, data=body, headers=_django_headers(cfg), method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=4) as resp:
+            status_code = resp.status
+        db.mobile_sync_logs.insert_one({
+            "id": f"sync-{secrets.token_hex(4)}",
+            "direction": "push",
+            "entityType": entity_type,
+            "recordsSynced": 1,
+            "status": "Success",
+            "message": f"Pushed new {entity_type} ({record.get('id')}) to Django backend ({status_code}).",
+            "createdAt": to_iso_z(now_utc()),
+        })
+    except Exception as exc:
+        db.mobile_sync_logs.insert_one({
+            "id": f"sync-{secrets.token_hex(4)}",
+            "direction": "push",
+            "entityType": entity_type,
+            "recordsSynced": 0,
+            "status": "Error",
+            "message": f"Pending push to Django failed for {record.get('id')}: {exc}",
+            "createdAt": to_iso_z(now_utc()),
+        })
+
+
+def query_django_verify_lookup(
+    db: Database[dict[str, Any]],
+    email: str,
+    phone: str,
+) -> dict[str, Any]:
+    """Query configured Django mobile backend to check if email + phone is logged in/verified."""
+    cfg = db.mobile_sync_config.find_one({"id": 1}, {"_id": 0}) or {}
+    base_url = str(cfg.get("baseUrl") or "").strip().rstrip("/")
+    api_key = str(cfg.get("apiKey") or "").strip()
+    if not base_url or not api_key:
+        return {
+            "configured": False,
+            "verified": False,
+            "message": "Mobile Backend API Base URL & API Key are not configured yet.",
+        }
+
+    url = f"{base_url}/board-sync/verify-lookup/"
+    body = json.dumps({
+        "email": normalize_email(email),
+        "phone": phone,
+        "phoneNormalized": normalize_phone_sl(phone),
+    }).encode("utf-8")
+    req = urllib.request.Request(url, data=body, headers=_django_headers(cfg), method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        return {"configured": True, **data}
+    except urllib.error.HTTPError as exc:
+        return {
+            "configured": True,
+            "verified": False,
+            "message": f"Django API returned HTTP {exc.code} during verification lookup.",
+        }
+    except Exception as exc:
+        return {
+            "configured": True,
+            "verified": False,
+            "message": f"Could not reach Django Mobile Backend ({base_url}): {exc}",
+        }

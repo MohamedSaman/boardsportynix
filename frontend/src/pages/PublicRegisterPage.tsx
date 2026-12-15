@@ -9,7 +9,8 @@ import {
   ArrowLeft,
   Copy,
   ExternalLink,
-  Share2
+  Share2,
+  Smartphone
 } from 'lucide-react';
 import type { RegistrationLink, Team } from '../types';
 import { api } from '../api/client';
@@ -241,6 +242,16 @@ export function PublicRegisterPage({ token }: { token: string }) {
                 </div>
               )}
               <p className="text-xs sm:text-sm text-slate-600 mt-2">{submittedMsg}</p>
+            </div>
+
+            <div className="text-left p-4 rounded-2xl bg-amber-50/80 border border-amber-200 space-y-2">
+              <div className="flex items-center gap-2 text-amber-900 font-extrabold text-xs sm:text-sm">
+                <Smartphone className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>Next Step: Verify Your Account in the Sportynix Mobile App</span>
+              </div>
+              <p className="text-[11px] text-amber-800/90 leading-relaxed">
+                Your Board profile starts as <strong>Unverified</strong>. Download the <strong>Sportynix Mobile App</strong> and register or log in using the <strong>exact same Email &amp; Phone number</strong> so your player account becomes <strong>App Verified</strong> and your Sport Rate &amp; matches sync automatically.
+              </p>
             </div>
 
             {generatedMemberLink && (
@@ -626,9 +637,12 @@ export function PublicRegisterPage({ token }: { token: string }) {
                     />
                   </div>
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Email Address</label>
+                    <label className="font-bold text-slate-700 block mb-1">
+                      Email Address * <span className="text-[10px] text-slate-400">(Used for Sportynix App Verification)</span>
+                    </label>
                     <input
                       type="email"
+                      required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="player@sportynix.lk"

@@ -8,11 +8,15 @@ import { getInitials } from '../utils/format';
 
 export function RequestsPage({
   requests,
+  canEditTeams,
+  canManageLinks,
   onApprove,
   onReject,
   onCreateTeamFormLink
 }: {
   requests: TeamRequest[];
+  canEditTeams: boolean;
+  canManageLinks: boolean;
   onApprove: (id: string) => Promise<void>;
   onReject: (id: string) => Promise<void>;
   onCreateTeamFormLink: () => void;
@@ -27,13 +31,15 @@ export function RequestsPage({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onCreateTeamFormLink}
-            className="h-9 px-4 rounded-full border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 inline-flex items-center gap-1.5"
-          >
-            <Link2 className="w-3.5 h-3.5 text-brand-500" /> Share Form Link
-          </button>
+          {canManageLinks && (
+            <button
+              type="button"
+              onClick={onCreateTeamFormLink}
+              className="h-9 px-4 rounded-full border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 inline-flex items-center gap-1.5"
+            >
+              <Link2 className="w-3.5 h-3.5 text-brand-500" /> Share Form Link
+            </button>
+          )}
           <span className="px-3.5 py-1.5 rounded-full bg-brand-500 text-white text-xs font-bold">
             {requests.length} Pending
           </span>
@@ -89,22 +95,24 @@ export function RequestsPage({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={() => onReject(req.id)}
-                  className="h-10 rounded-full border border-slate-200 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 text-xs font-bold text-slate-600 transition-colors"
-                >
-                  Reject
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onApprove(req.id)}
-                  className="h-10 rounded-full bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold shadow-sm transition-colors"
-                >
-                  Approve Club
-                </button>
-              </div>
+              {canEditTeams && (
+                <div className="grid grid-cols-2 gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => onReject(req.id)}
+                    className="h-10 rounded-full border border-slate-200 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 text-xs font-bold text-slate-600 transition-colors"
+                  >
+                    Reject
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onApprove(req.id)}
+                    className="h-10 rounded-full bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold shadow-sm transition-colors"
+                  >
+                    Approve Club
+                  </button>
+                </div>
+              )}
             </motion.div>
           ))}
         </div>

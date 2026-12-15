@@ -11,6 +11,8 @@ from dotenv import load_dotenv
 from pymongo import ASCENDING, MongoClient
 from pymongo.database import Database
 
+from .auth import seed_default_users
+from .helpers import normalize_email, normalize_phone_sl, recalculate_team_verification
 from .locations import resolve_vavuniya_coords
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -47,16 +49,68 @@ def init_db() -> Database[dict[str, Any]]:
     db.players.create_index([("id", ASCENDING)], unique=True)
     db.players.create_index([("teamId", ASCENDING)])
     db.players.create_index([("nic", ASCENDING)])
+    db.players.create_index([("emailNormalized", ASCENDING), ("phoneNormalized", ASCENDING)])
+    db.players.create_index([("mobileUserId", ASCENDING)])
     db.tournaments.create_index([("id", ASCENDING)], unique=True)
     db.registration_links.create_index([("id", ASCENDING)], unique=True)
     db.registration_links.create_index([("token", ASCENDING)], unique=True)
     db.team_requests.create_index([("id", ASCENDING)], unique=True)
     db.enquiries.create_index([("id", ASCENDING)], unique=True)
     db.mobile_sync_logs.create_index([("id", ASCENDING)], unique=True)
+    db.users.create_index([("id", ASCENDING)], unique=True)
+    db.users.create_index([("email", ASCENDING)], unique=True)
+    db.user_sessions.create_index([("token", ASCENDING)], unique=True)
 
     _seed_initial_data(db)
+    seed_default_users(db, utc_now_iso())
+    if db.system_settings.count_documents({"id": 1}) == 0:
+        db.system_settings.insert_one({"id": 1, "googleMapsApiKey": os.getenv("GOOGLE_MAPS_API_KEY", "")})
     _backfill_vavuniya_coords(db)
+    _backfill_verification_fields(db)
     return db
+
+
+def _backfill_verification_fields(db: Database[dict[str, Any]]) -> None:
+    """Ensure all teams and players carry VAV IDs, dummy avatars, mobile verification & Sport Rate fields."""
+    for idx, player in enumerate(db.players.find({})):
+        pid = str(player["id"])
+        if pid.startswith("SPX-PL-"):
+            new_pid = "VAV-" + pid.replace("SPX-PL-", "", 1)
+            if not db.players.find_one({"id": new_pid}):
+                db.players.update_one({"_id": player["_id"]}, {"$set": {"id": new_pid}})
+                pid = new_pid
+
+        updates: dict[str, Any] = {}
+        email = str(player.get("email") or "").strip()
+        if not email:
+            slug = "".join(ch for ch in str(player.get("name", "player")).lower() if ch.isalnum())[:14]
+            email = f"{slug}.{pid.lower()}@sportynix.lk"
+            updates["email"] = email
+        email_norm = normalize_email(email)
+        phone_norm = normalize_phone_sl(str(player.get("phone") or ""))
+        if player.get("emailNormalized") != email_norm:
+            updates["emailNormalized"] = email_norm
+        if player.get("phoneNormalized") != phone_norm:
+            updates["phoneNormalized"] = phone_norm
+        if not player.get("avatarUrl"):
+            updates["avatarUrl"] = f"/avatars/player-{(idx % 8) + 1}.svg"
+        if "appVerified" not in player:
+            updates["appVerified"] = False
+        if "verificationStatus" not in player:
+            updates["verificationStatus"] = "App Verified" if player.get("appVerified") else "Unverified"
+        if "mobileUserId" not in player:
+            updates["mobileUserId"] = None
+        if "verifiedAt" not in player:
+            updates["verifiedAt"] = None
+        if "sportRate" not in player:
+            updates["sportRate"] = 0.0
+        if updates:
+            db.players.update_one({"id": pid}, {"$set": updates})
+
+    for idx, team in enumerate(db.teams.find({})):
+        if not team.get("coverUrl"):
+            db.teams.update_one({"id": team["id"]}, {"$set": {"coverUrl": f"/grounds/ground-{(idx % 3) + 1}.svg"}})
+        recalculate_team_verification(db, team["id"])
 
 
 def _backfill_vavuniya_coords(db: Database[dict[str, Any]]) -> None:
@@ -125,6 +179,11 @@ def _seed_initial_data(db: Database[dict[str, Any]]) -> None:
             "status": t[17],
             "rank": t[18],
             "regDate": t[19],
+            "appVerified": False,
+            "verificationStatus": "Unverified",
+            "verifiedPlayersCount": 0,
+            "mobileTeamId": None,
+            "teamSportRating": 0.0,
             "source": "board",
             "externalId": None,
             "createdAt": utc_now_iso(),
@@ -134,18 +193,18 @@ def _seed_initial_data(db: Database[dict[str, Any]]) -> None:
     db.teams.insert_many(team_docs)
 
     rafa_raw = [
-        ("SPX-PL-1001", "team-rafa", "M. Rifkhan", "All-Rounder", "Active - Playing", 7, "Vavuniya Town", "199614501101", "+94 77 452 1189", "Right-hand bat", "Right-arm medium", 48, 1420, 52, 141.2, True, [{"period": "2021–Present", "club": "Rafa CC", "status": "Active"}, {"period": "2019–2020", "club": "Vavuniya Strikers", "status": "Transferred"}]),
-        ("SPX-PL-1002", "team-rafa", "A. Sajith", "Batsman", "Active - Playing", 10, "Vavuniya Town", "199823101102", "+94 77 452 1190", "Right-hand bat", "Offbreak", 42, 1315, 6, 136.8, False, [{"period": "2022–Present", "club": "Rafa CC", "status": "Active"}]),
-        ("SPX-PL-1003", "team-rafa", "M. Nafees", "Wicket-Keeper", "Active - Playing", 1, "Pattaniyoor", "199911201103", "+94 77 452 1191", "Left-hand bat", "N/A", 39, 910, 0, 129.4, False, [{"period": "2022–Present", "club": "Rafa CC", "status": "Active"}]),
-        ("SPX-PL-1004", "team-rafa", "S. Thushanthan", "Bowler", "Active - Playing", 99, "Rambaikulam", "199708901104", "+94 77 452 1192", "Right-hand bat", "Right-arm fast", 44, 220, 71, 112.0, False, [{"period": "2023–Present", "club": "Rafa CC", "status": "Active"}, {"period": "2021–2022", "club": "Kurumankadu Kings", "status": "Transferred"}]),
-        ("SPX-PL-1005", "team-rafa", "M. Fazil", "All-Rounder", "Active - Playing", 18, "Vavuniya Town", "200015401105", "+94 77 452 1193", "Left-hand bat", "Left-arm orthodox", 35, 760, 41, 131.5, False, [{"period": "2021–Present", "club": "Rafa CC", "status": "Active"}]),
-        ("SPX-PL-1006", "team-rafa", "R. Kajan", "Batsman", "Active - Playing", 45, "Kovilkulam", "200109201106", "+94 77 452 1194", "Right-hand bat", "Medium", 29, 840, 4, 127.0, False, [{"period": "2023–Present", "club": "Rafa CC", "status": "Active"}]),
-        ("SPX-PL-1007", "team-rafa", "A. Roshan", "Bowler", "Active - Playing", 23, "Rambaikulam", "199528101107", "+94 77 452 1195", "Right-hand bat", "Legbreak", 51, 310, 79, 108.4, False, [{"period": "2021–Present", "club": "Rafa CC", "status": "Active"}]),
-        ("SPX-PL-1008", "team-rafa", "M. Irfan", "Batsman", "Active - Playing", 12, "Pattaniyoor", "200214101108", "+94 77 452 1196", "Right-hand bat", "N/A", 21, 540, 0, 124.2, False, [{"period": "2024–Present", "club": "Rafa CC", "status": "Active"}]),
-        ("SPX-PL-1009", "team-rafa", "K. Vithushan", "All-Rounder", "Injured", 33, "Vairavapuliyankulam", "199804501109", "+94 77 452 1197", "Right-hand bat", "Medium", 33, 620, 28, 118.9, False, [{"period": "2022–Present", "club": "Rafa CC", "status": "Injured"}]),
-        ("SPX-PL-1010", "team-rafa", "M. Aslam", "Bowler", "Active - Playing", 8, "Rambaikulam", "199927601110", "+94 77 452 1198", "Left-hand bat", "Left-arm fast", 37, 145, 58, 102.5, False, [{"period": "2021–Present", "club": "Rafa CC", "status": "Active"}]),
-        ("SPX-PL-1011", "team-rafa", "T. Nirojan", "Batsman", "Active - Playing", 14, "Vavuniya Town", "200003101111", "+94 77 452 1199", "Right-hand bat", "Offbreak", 26, 690, 8, 126.1, False, [{"period": "2023–Present", "club": "Rafa CC", "status": "Active"}]),
-        ("SPX-PL-1012", "team-rafa", "A. Hilmy", "Wicket-Keeper", "Inactive", 27, "Pattaniyoor", "199419201112", "+94 77 452 1200", "Right-hand bat", "N/A", 40, 820, 0, 119.0, False, [{"period": "2021–2025", "club": "Rafa CC", "status": "Inactive"}]),
+        ("VAV-1001", "team-rafa", "M. Rifkhan", "All-Rounder", "Active - Playing", 7, "Vavuniya Town", "199614501101", "+94 77 452 1189", "Right-hand bat", "Right-arm medium", 48, 1420, 52, 141.2, True, [{"period": "2021–Present", "club": "Rafa CC", "status": "Active"}, {"period": "2019–2020", "club": "Vavuniya Strikers", "status": "Transferred"}]),
+        ("VAV-1002", "team-rafa", "A. Sajith", "Batsman", "Active - Playing", 10, "Vavuniya Town", "199823101102", "+94 77 452 1190", "Right-hand bat", "Offbreak", 42, 1315, 6, 136.8, False, [{"period": "2022–Present", "club": "Rafa CC", "status": "Active"}]),
+        ("VAV-1003", "team-rafa", "M. Nafees", "Wicket-Keeper", "Active - Playing", 1, "Pattaniyoor", "199911201103", "+94 77 452 1191", "Left-hand bat", "N/A", 39, 910, 0, 129.4, False, [{"period": "2022–Present", "club": "Rafa CC", "status": "Active"}]),
+        ("VAV-1004", "team-rafa", "S. Thushanthan", "Bowler", "Active - Playing", 99, "Rambaikulam", "199708901104", "+94 77 452 1192", "Right-hand bat", "Right-arm fast", 44, 220, 71, 112.0, False, [{"period": "2023–Present", "club": "Rafa CC", "status": "Active"}, {"period": "2021–2022", "club": "Kurumankadu Kings", "status": "Transferred"}]),
+        ("VAV-1005", "team-rafa", "M. Fazil", "All-Rounder", "Active - Playing", 18, "Vavuniya Town", "200015401105", "+94 77 452 1193", "Left-hand bat", "Left-arm orthodox", 35, 760, 41, 131.5, False, [{"period": "2021–Present", "club": "Rafa CC", "status": "Active"}]),
+        ("VAV-1006", "team-rafa", "R. Kajan", "Batsman", "Active - Playing", 45, "Kovilkulam", "200109201106", "+94 77 452 1194", "Right-hand bat", "Medium", 29, 840, 4, 127.0, False, [{"period": "2023–Present", "club": "Rafa CC", "status": "Active"}]),
+        ("VAV-1007", "team-rafa", "A. Roshan", "Bowler", "Active - Playing", 23, "Rambaikulam", "199528101107", "+94 77 452 1195", "Right-hand bat", "Legbreak", 51, 310, 79, 108.4, False, [{"period": "2021–Present", "club": "Rafa CC", "status": "Active"}]),
+        ("VAV-1008", "team-rafa", "M. Irfan", "Batsman", "Active - Playing", 12, "Pattaniyoor", "200214101108", "+94 77 452 1196", "Right-hand bat", "N/A", 21, 540, 0, 124.2, False, [{"period": "2024–Present", "club": "Rafa CC", "status": "Active"}]),
+        ("VAV-1009", "team-rafa", "K. Vithushan", "All-Rounder", "Injured", 33, "Vairavapuliyankulam", "199804501109", "+94 77 452 1197", "Right-hand bat", "Medium", 33, 620, 28, 118.9, False, [{"period": "2022–Present", "club": "Rafa CC", "status": "Injured"}]),
+        ("VAV-1010", "team-rafa", "M. Aslam", "Bowler", "Active - Playing", 8, "Rambaikulam", "199927601110", "+94 77 452 1198", "Left-hand bat", "Left-arm fast", 37, 145, 58, 102.5, False, [{"period": "2021–Present", "club": "Rafa CC", "status": "Active"}]),
+        ("VAV-1011", "team-rafa", "T. Nirojan", "Batsman", "Active - Playing", 14, "Vavuniya Town", "200003101111", "+94 77 452 1199", "Right-hand bat", "Offbreak", 26, 690, 8, 126.1, False, [{"period": "2023–Present", "club": "Rafa CC", "status": "Active"}]),
+        ("VAV-1012", "team-rafa", "A. Hilmy", "Wicket-Keeper", "Inactive", 27, "Pattaniyoor", "199419201112", "+94 77 452 1200", "Right-hand bat", "N/A", 40, 820, 0, 119.0, False, [{"period": "2021–2025", "club": "Rafa CC", "status": "Inactive"}]),
     ]
 
     player_docs: list[dict[str, Any]] = [
@@ -199,7 +258,7 @@ def _seed_initial_data(db: Database[dict[str, Any]]) -> None:
             pl_num = start_num + i
             nic = f"{1995 + (i % 9)}1{20 + i:02d}0{pl_num}"
             player_docs.append({
-                "id": f"SPX-PL-{pl_num}",
+                "id": f"VAV-{pl_num}",
                 "teamId": team_id,
                 "name": name,
                 "role": role,

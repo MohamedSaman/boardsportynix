@@ -5,19 +5,23 @@ import type {
   TeamRequest,
   RegistrationLink,
   BoardUser,
+  UserPermissions,
   Enquiry,
   MobileSyncConfig,
-  MobileSyncLog,
-  SupabaseStatus
+  MobileSyncLog
 } from '../types';
 
+export const BOARD_TOKEN_KEY = 'spx_board_token';
+
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
+  const token = typeof window !== 'undefined' ? window.localStorage.getItem(BOARD_TOKEN_KEY) : null;
   const res = await fetch(url, {
+    ...options,
     headers: {
       'Content-Type': 'application/json',
+      ...(token ? { 'x-board-token': token } : {}),
       ...(options?.headers || {})
-    },
-    ...options
+    }
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -43,6 +47,11 @@ export const api = {
     request<Player>('/api/players', { method: 'POST', body: JSON.stringify(payload) }),
   updatePlayer: (id: string, payload: Partial<Player>) =>
     request<Player>(`/api/players/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  verifyPlayerMobile: (id: string) =>
+    request<{ verified: boolean; configured: boolean; player: Player; message: string }>(
+      `/api/players/${id}/verify-mobile`,
+      { method: 'POST' }
+    ),
 
   // Tournaments
   getTournaments: () => request<Tournament[]>('/api/tournaments'),
@@ -92,7 +101,15 @@ export const api = {
       message: string;
     }>(`/api/public/links/${token}/submit`, { method: 'POST', body: JSON.stringify(payload) }),
 
-  // Users
+  // Auth & Users + Permissions
+  login: (payload: { email: string; password: string }) =>
+    request<{ token: string; user: BoardUser }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }),
+  getMe: () => request<{ user: BoardUser }>('/api/auth/me'),
+  logout: () => request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+  getRolePresets: () => request<Record<string, UserPermissions>>('/api/auth/roles'),
   getUsers: () => request<BoardUser[]>('/api/users'),
   createUser: (payload: {
     fullName: string;
@@ -102,9 +119,11 @@ export const api = {
     teamId?: string | null;
     area: string;
     password?: string;
+    permissions?: UserPermissions;
   }) => request<BoardUser>('/api/users', { method: 'POST', body: JSON.stringify(payload) }),
-  updateUser: (id: string, payload: Partial<BoardUser>) =>
+  updateUser: (id: string, payload: Partial<BoardUser> & { password?: string }) =>
     request<BoardUser>(`/api/users/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteUser: (id: string) => request<{ deleted: boolean }>(`/api/users/${id}`, { method: 'DELETE' }),
 
   // Enquiries
   getEnquiries: () => request<Enquiry[]>('/api/enquiries'),
@@ -124,16 +143,16 @@ export const api = {
       { method: 'POST', body: JSON.stringify(payload) }
     ),
 
-  // Database (Supabase) & Maps Settings
+  // System Settings (MongoDB & Maps)
   getSettingsConfig: () =>
-    request<{ supabase: SupabaseStatus; googleMapsApiKey: string; schemaSql: string }>('/api/settings/config'),
-  saveSettingsConfig: (payload: { supabaseUrl?: string; supabaseKey?: string; googleMapsApiKey?: string }) =>
-    request<{ saved: boolean; supabase: SupabaseStatus }>('/api/settings/config', {
+    request<{
+      database: { mode: string; name: string; connected: boolean };
+      googleMapsApiKey: string;
+      counts?: Record<string, number>;
+    }>('/api/settings/config'),
+  saveSettingsConfig: (payload: { googleMapsApiKey?: string }) =>
+    request<{ saved: boolean; googleMapsApiKey: string }>('/api/settings/config', {
       method: 'PUT',
       body: JSON.stringify(payload)
-    }),
-  pushToSupabase: () =>
-    request<{ success: boolean; counts: Record<string, number>; message: string }>('/api/settings/supabase/sync', {
-      method: 'POST'
     })
 };

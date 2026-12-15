@@ -7,12 +7,14 @@ import { StatusPill } from '../components/StatusPill';
 export function TournamentsPage({
   tournaments,
   teams,
+  canEditTournaments,
   onOpenTeam,
   onOpenCreateTournament,
   onUpdateTournament
 }: {
   tournaments: Tournament[];
   teams: Team[];
+  canEditTournaments: boolean;
   onOpenTeam: (teamId: string) => void;
   onOpenCreateTournament: () => void;
   onUpdateTournament: (id: string, payload: Partial<Tournament>) => Promise<void>;
@@ -50,14 +52,16 @@ export function TournamentsPage({
               History ({tournaments.filter((t) => t.status === 'Completed').length})
             </button>
           </div>
-          <button
-            type="button"
-            onClick={onOpenCreateTournament}
-            className="h-10 px-4 rounded-full bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Host New</span>
-          </button>
+          {canEditTournaments && (
+            <button
+              type="button"
+              onClick={onOpenCreateTournament}
+              className="h-10 px-4 rounded-full bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Host New</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -138,46 +142,48 @@ export function TournamentsPage({
                   <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
                     <div className="h-full bg-brand-500 rounded-full transition-all" style={{ width: `${trn.progress}%` }} />
                   </div>
-                  <div className="flex items-center justify-between pt-2">
-                    <select
-                      value={trn.stage}
-                      onChange={(e) => {
-                        const stage = e.target.value;
-                        const progress =
-                          stage === 'Opening Round'
-                            ? 20
-                            : stage === 'Group Stage'
-                              ? 45
-                              : stage === 'Quarter-Finals'
-                                ? 68
-                                : stage === 'Semi-Finals'
-                                  ? 85
-                                  : 95;
-                        onUpdateTournament(trn.id, { stage, progress });
-                      }}
-                      className="h-8 px-2.5 rounded-full border border-slate-200 text-[11px] font-bold text-slate-700 bg-slate-50"
-                    >
-                      <option>Opening Round</option>
-                      <option>Group Stage</option>
-                      <option>Quarter-Finals</option>
-                      <option>Semi-Finals</option>
-                      <option>Final Match</option>
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUpdateTournament(trn.id, {
-                          status: 'Completed',
-                          progress: 100,
-                          stage: 'Completed',
-                          champion: trn.organizerName
-                        })
-                      }
-                      className="h-8 px-3 rounded-full bg-slate-900 hover:bg-brand-600 text-white text-[11px] font-bold transition-colors"
-                    >
-                      Mark Completed
-                    </button>
-                  </div>
+                  {canEditTournaments && (
+                    <div className="flex items-center justify-between pt-2">
+                      <select
+                        value={trn.stage}
+                        onChange={(e) => {
+                          const stage = e.target.value;
+                          const progress =
+                            stage === 'Opening Round'
+                              ? 20
+                              : stage === 'Group Stage'
+                                ? 45
+                                : stage === 'Quarter-Finals'
+                                  ? 68
+                                  : stage === 'Semi-Finals'
+                                    ? 85
+                                    : 95;
+                          onUpdateTournament(trn.id, { stage, progress });
+                        }}
+                        className="h-8 px-2.5 rounded-full border border-slate-200 text-[11px] font-bold text-slate-700 bg-slate-50"
+                      >
+                        <option>Opening Round</option>
+                        <option>Group Stage</option>
+                        <option>Quarter-Finals</option>
+                        <option>Semi-Finals</option>
+                        <option>Final Match</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateTournament(trn.id, {
+                            status: 'Completed',
+                            progress: 100,
+                            stage: 'Completed',
+                            champion: trn.organizerName
+                          })
+                        }
+                        className="h-8 px-3 rounded-full bg-slate-900 hover:bg-brand-600 text-white text-[11px] font-bold transition-colors"
+                      >
+                        Mark Completed
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

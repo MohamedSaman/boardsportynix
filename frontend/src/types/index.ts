@@ -6,7 +6,8 @@ export type ViewKey =
   | 'players'
   | 'links'
   | 'requests'
-  | 'enquiries';
+  | 'enquiries'
+  | 'settings';
 
 export interface Team {
   id: string;
@@ -29,6 +30,12 @@ export interface Team {
   status: string;
   rank: number;
   regDate: string;
+  coverUrl?: string;
+  appVerified?: boolean;
+  verificationStatus?: string;
+  verifiedPlayersCount?: number;
+  mobileTeamId?: string | null;
+  teamSportRating?: number;
   source?: string;
 }
 
@@ -47,6 +54,7 @@ export interface Player {
   jersey: number;
   area: string;
   nic: string;
+  avatarUrl?: string;
   phone?: string;
   email?: string;
   dob?: string;
@@ -58,6 +66,11 @@ export interface Player {
   runs: number;
   wickets: number;
   sr: number;
+  sportRate?: number;
+  appVerified?: boolean;
+  verificationStatus?: string;
+  mobileUserId?: string | null;
+  verifiedAt?: string | null;
   isCaptain: boolean;
   history: PlayerHistoryItem[];
   source?: string;
@@ -119,6 +132,16 @@ export interface RegistrationLink {
   notes: string;
 }
 
+export interface UserPermissions {
+  editTeams: boolean;
+  editPlayers: boolean;
+  editTournaments: boolean;
+  manageLinks: boolean;
+  manageEnquiries: boolean;
+  manageSettings: boolean;
+  manageUsers: boolean;
+}
+
 export interface BoardUser {
   id: string;
   fullName: string;
@@ -128,6 +151,7 @@ export interface BoardUser {
   teamId: string | null;
   area: string;
   status: string;
+  permissions: UserPermissions;
   linkId?: string | null;
   source?: string;
   createdAt: string;

@@ -2,17 +2,21 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Search, Plus, MapPin, ArrowRight, ArrowLeft, UserPlus, User, Phone, Trophy, Link2 } from 'lucide-react';
 import type { Team, Player, Tournament } from '../types';
-import { StatusPill } from '../components/StatusPill';
+import { StatusPill, AppVerifiedBadge } from '../components/StatusPill';
 
 export function TeamsDirectoryPage({
   teams,
   players,
+  canEditTeams,
+  canManageLinks,
   onOpenTeam,
   onOpenRegisterTeam,
   onCreateTeamFormLink
 }: {
   teams: Team[];
   players: Player[];
+  canEditTeams: boolean;
+  canManageLinks: boolean;
   onOpenTeam: (teamId: string) => void;
   onOpenRegisterTeam: () => void;
   onCreateTeamFormLink: () => void;
@@ -43,22 +47,26 @@ export function TeamsDirectoryPage({
               className="bg-transparent text-xs font-semibold text-slate-800 placeholder-slate-400 focus:outline-none w-full"
             />
           </div>
-          <button
-            type="button"
-            onClick={onCreateTeamFormLink}
-            className="h-10 px-4 rounded-full border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5"
-          >
-            <Link2 className="w-3.5 h-3.5 text-brand-500" />
-            <span>Team Register Link</span>
-          </button>
-          <button
-            type="button"
-            onClick={onOpenRegisterTeam}
-            className="h-10 px-4 rounded-full bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add Club</span>
-          </button>
+          {canManageLinks && (
+            <button
+              type="button"
+              onClick={onCreateTeamFormLink}
+              className="h-10 px-4 rounded-full border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5"
+            >
+              <Link2 className="w-3.5 h-3.5 text-brand-500" />
+              <span>Team Register Link</span>
+            </button>
+          )}
+          {canEditTeams && (
+            <button
+              type="button"
+              onClick={onOpenRegisterTeam}
+              className="h-10 px-4 rounded-full bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add Club</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -74,18 +82,30 @@ export function TeamsDirectoryPage({
               transition={{ delay: idx * 0.03 }}
               whileHover={{ y: -3 }}
               onClick={() => onOpenTeam(team.id)}
-              className="bg-white rounded-[22px] p-5 shadow-card hover:shadow-card-hover border border-slate-200/60 cursor-pointer group flex flex-col justify-between"
+              className="bg-white rounded-[22px] overflow-hidden shadow-card hover:shadow-card-hover border border-slate-200/60 cursor-pointer group flex flex-col justify-between"
             >
               <div>
-                <div className="flex items-start justify-between mb-4">
+                <div className="h-24 w-full relative overflow-hidden bg-slate-900">
+                  <img
+                    src={team.coverUrl || '/grounds/ground-1.svg'}
+                    alt={team.ground}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-900/75 via-transparent to-transparent" />
+                  <div className="absolute top-2.5 right-2.5 flex flex-col items-end gap-1">
+                    <StatusPill status={team.status} />
+                  </div>
                   <div
-                    className="w-12 h-12 rounded-2xl text-white font-extrabold text-base flex items-center justify-center shadow-md"
+                    className="absolute bottom-2.5 left-4 w-10 h-10 rounded-xl text-white font-extrabold text-sm flex items-center justify-center shadow-lg border-2 border-white"
                     style={{ backgroundColor: team.accent }}
                   >
                     {team.shortCode}
                   </div>
-                  <StatusPill status={team.status} />
+                  <div className="absolute bottom-2.5 right-2.5">
+                    <AppVerifiedBadge verified={team.appVerified} statusLabel={team.verificationStatus} compact />
+                  </div>
                 </div>
+                <div className="p-5 pt-3.5">
                 <h3 className="text-base font-extrabold text-slate-900 group-hover:text-brand-600 transition-colors">
                   {team.name}
                 </h3>
@@ -97,16 +117,19 @@ export function TeamsDirectoryPage({
                 <div className="grid grid-cols-2 gap-2 mt-4">
                   <div className="rounded-xl bg-slate-50 p-2.5 border border-slate-100">
                     <div className="text-lg font-extrabold text-slate-900 tabular-nums">{squad.length}</div>
-                    <div className="text-[10px] font-semibold text-slate-400">{activeCount} Active Players</div>
+                    <div className="text-[10px] font-semibold text-slate-400">
+                      {team.verifiedPlayersCount || 0} App Verified • {activeCount} Active
+                    </div>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-2.5 border border-slate-100">
                     <div className="text-lg font-extrabold text-slate-900 tabular-nums">{team.winRate}%</div>
                     <div className="text-[10px] font-semibold text-slate-400">{team.tournamentsCount} Tournaments</div>
                   </div>
                 </div>
+                </div>
               </div>
 
-              <div className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between text-xs">
+              <div className="px-5 pb-5 pt-3.5 border-t border-slate-100 flex items-center justify-between text-xs">
                 <span className="font-semibold text-slate-500">
                   Capt: <strong className="text-slate-800">{team.captain}</strong>
                 </span>
@@ -126,6 +149,8 @@ export function TeamDetailPage({
   team,
   players,
   tournaments,
+  canEditPlayers,
+  canManageLinks,
   onBack,
   onOpenPlayer,
   onOpenAddPlayer,
@@ -134,6 +159,8 @@ export function TeamDetailPage({
   team: Team;
   players: Player[];
   tournaments: Tournament[];
+  canEditPlayers: boolean;
+  canManageLinks: boolean;
   onBack: () => void;
   onOpenPlayer: (playerId: string) => void;
   onOpenAddPlayer: (teamId: string) => void;
@@ -160,22 +187,26 @@ export function TeamDetailPage({
           Back to All Clubs
         </button>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onCreateMemberInviteLink(team.id)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm"
-          >
-            <Link2 className="w-3.5 h-3.5 text-brand-400" />
-            Member Register Link
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenAddPlayer(team.id)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold shadow-sm"
-          >
-            <UserPlus className="w-4 h-4" />
-            Add Player
-          </button>
+          {canManageLinks && (
+            <button
+              type="button"
+              onClick={() => onCreateMemberInviteLink(team.id)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm"
+            >
+              <Link2 className="w-3.5 h-3.5 text-brand-400" />
+              Member Register Link
+            </button>
+          )}
+          {canEditPlayers && (
+            <button
+              type="button"
+              onClick={() => onOpenAddPlayer(team.id)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold shadow-sm"
+            >
+              <UserPlus className="w-4 h-4" />
+              Add Player
+            </button>
+          )}
         </div>
       </div>
 
@@ -191,6 +222,7 @@ export function TeamDetailPage({
             <div className="flex items-center gap-2.5 flex-wrap">
               <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900">{team.name}</h1>
               <StatusPill status={team.status} />
+              <AppVerifiedBadge verified={team.appVerified} statusLabel={team.verificationStatus} compact />
               <span className="text-xs font-bold text-slate-400">{team.code}</span>
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-slate-500 mt-1.5">
@@ -246,13 +278,37 @@ export function TeamDetailPage({
         <div className="bg-white rounded-[22px] shadow-card border border-slate-200/60 overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
             <span className="text-sm font-extrabold text-slate-900">
-              Registered Players — Click any player to verify or transfer
+              Registered Players — Tap any player for ID Card
             </span>
             <span className="text-xs font-bold text-brand-600">
               {squad.filter((p) => p.status === 'Active - Playing').length} Active
             </span>
           </div>
-          <div className="overflow-x-auto">
+          {/* Mobile Squad Cards */}
+          <div className="md:hidden divide-y divide-slate-100">
+            {squad.map((p) => (
+              <div
+                key={`sq-mob-${p.id}`}
+                onClick={() => onOpenPlayer(p.id)}
+                className="p-4 flex items-center justify-between gap-3 active:bg-brand-50/50 cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <img
+                    src={p.avatarUrl || '/avatars/player-1.svg'}
+                    alt={p.name}
+                    className="w-10 h-10 rounded-2xl object-cover bg-slate-100 border border-slate-200 shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <div className="font-extrabold text-xs text-slate-900 truncate">{p.name}</div>
+                    <div className="text-[10px] font-mono font-bold text-brand-700">{p.id} • #{p.jersey}</div>
+                    <div className="text-[11px] text-slate-500">{p.role}</div>
+                  </div>
+                </div>
+                <AppVerifiedBadge verified={p.appVerified} statusLabel={p.verificationStatus} compact />
+              </div>
+            ))}
+          </div>
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50/80 text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100">
@@ -261,6 +317,7 @@ export function TeamDetailPage({
                   <th className="py-3 px-4">Area</th>
                   <th className="py-3 px-4 text-right">Matches</th>
                   <th className="py-3 px-4 text-right">Runs / Wkts</th>
+                  <th className="py-3 px-4">App Verification</th>
                   <th className="py-3 px-4">Status</th>
                   <th className="py-3 px-5 text-right">Profile</th>
                 </tr>
@@ -274,9 +331,11 @@ export function TeamDetailPage({
                   >
                     <td className="py-3.5 px-5">
                       <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-full bg-slate-900 text-white font-extrabold text-xs flex items-center justify-center shrink-0">
-                          #{p.jersey}
-                        </div>
+                        <img
+                          src={p.avatarUrl || '/avatars/player-1.svg'}
+                          alt={p.name}
+                          className="w-10 h-10 rounded-2xl object-cover bg-slate-100 border border-slate-200 shrink-0"
+                        />
                         <div>
                           <div className="font-extrabold text-slate-900 group-hover:text-brand-700 flex items-center gap-1.5">
                             <span>{p.name}</span>
@@ -286,7 +345,7 @@ export function TeamDetailPage({
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] text-slate-400 font-medium">{p.id}</div>
+                          <div className="text-[11px] text-brand-700 font-mono font-bold">{p.id} • #{p.jersey}</div>
                         </div>
                       </div>
                     </td>
@@ -295,6 +354,9 @@ export function TeamDetailPage({
                     <td className="py-3.5 px-4 text-right font-bold text-slate-800 tabular-nums">{p.matches}</td>
                     <td className="py-3.5 px-4 text-right font-bold text-slate-800 tabular-nums">
                       {p.runs} / <span className="text-brand-600">{p.wickets}</span>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <AppVerifiedBadge verified={p.appVerified} statusLabel={p.verificationStatus} compact />
                     </td>
                     <td className="py-3.5 px-4">
                       <StatusPill status={p.status} />

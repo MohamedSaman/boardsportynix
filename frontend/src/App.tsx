@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import type {
+  BoardUser,
   Enquiry,
   Player,
   RegistrationLink,
@@ -9,7 +10,7 @@ import type {
   Tournament,
   ViewKey
 } from './types';
-import { api } from './api/client';
+import { api, BOARD_TOKEN_KEY } from './api/client';
 import { Navbar } from './components/Navbar';
 import { PlayerDrawer } from './components/PlayerDrawer';
 import { RegistrationLinkModal } from './components/RegistrationLinkModal';
@@ -24,6 +25,8 @@ import { LinksHubPage } from './pages/LinksHubPage';
 import { RequestsPage } from './pages/RequestsAndUsersPages';
 import { EnquiriesPage } from './pages/EnquiriesPage';
 import { PublicRegisterPage } from './pages/PublicRegisterPage';
+import { SettingsPage } from './pages/SettingsPage';
+import { LoginScreen } from './pages/LoginScreen';
 
 interface ToastItem {
   id: number;
@@ -40,6 +43,8 @@ export default function App() {
   }
 
   const [view, setView] = useState<ViewKey>('dashboard');
+  const [currentUser, setCurrentUser] = useState<BoardUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
   const [selectedTeamId, setSelectedTeamId] = useState<string>('team-rafa');
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
 
@@ -99,8 +104,54 @@ export default function App() {
   }, [showToast]);
 
   useEffect(() => {
-    loadAll();
+    const token = window.localStorage.getItem(BOARD_TOKEN_KEY);
+    if (!token) {
+      setAuthChecked(true);
+      setLoading(false);
+      return;
+    }
+    api
+      .getMe()
+      .then((res) => {
+        setCurrentUser(res.user);
+        loadAll();
+      })
+      .catch(() => {
+        window.localStorage.removeItem(BOARD_TOKEN_KEY);
+        setLoading(false);
+      })
+      .finally(() => setAuthChecked(true));
   }, [loadAll]);
+
+  const handleLoggedIn = (user: BoardUser) => {
+    setCurrentUser(user);
+    setView('dashboard');
+    setLoading(true);
+    loadAll();
+  };
+
+  const handleLogout = async () => {
+    await api.logout().catch(() => {});
+    window.localStorage.removeItem(BOARD_TOKEN_KEY);
+    setCurrentUser(null);
+    setSelectedPlayerId(null);
+  };
+
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6">
+        <div className="bg-white rounded-3xl p-8 shadow-card border border-slate-200 text-sm font-bold text-slate-500">
+          Checking Sportynix Board session...
+        </div>
+      </div>
+    );
+  }
+
+  if (!currentUser) {
+    return <LoginScreen onLoggedIn={handleLoggedIn} />;
+  }
+
+  const perms = currentUser.permissions;
 
   const openTeam = (teamId: string) => {
     setSelectedTeamId(teamId);
@@ -121,12 +172,14 @@ export default function App() {
   const openEnquiriesCount = enquiries.filter((e) => e.status !== 'Resolved').length;
 
   return (
-    <div className="max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-7 py-4 sm:py-5 space-y-5">
+    <div className="max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-7 py-3 sm:py-5 space-y-4 sm:space-y-5 overflow-x-hidden">
       <Navbar
         activeView={view}
+        currentUser={currentUser}
         onNavigate={navigateTo}
         onQuickCreateLink={() => setLinkModalState({ open: true, type: 'team', teamId: null })}
         onQuickHostTournament={() => setShowHostTournamentModal(true)}
+        onLogout={handleLogout}
         pendingRequestsCount={requests.length}
         openEnquiriesCount={openEnquiriesCount}
         activeLinksCount={activeLinksCount}
@@ -155,6 +208,7 @@ export default function App() {
                   requests={requests}
                   enquiries={enquiries}
                   links={links}
+                  canManageLinks={perms.manageLinks}
                   onNavigate={navigateTo}
                   onOpenTeam={openTeam}
                   onOpenPlayer={(id) => setSelectedPlayerId(id)}
@@ -167,6 +221,8 @@ export default function App() {
                 <TeamsDirectoryPage
                   teams={teams}
                   players={players}
+                  canEditTeams={perms.editTeams}
+                  canManageLinks={perms.manageLinks}
                   onOpenTeam={openTeam}
                   onOpenRegisterTeam={() => setShowRegisterTeamModal(true)}
                   onCreateTeamFormLink={() => setLinkModalState({ open: true, type: 'team', teamId: null })}
@@ -178,6 +234,8 @@ export default function App() {
                   team={activeTeam}
                   players={players}
                   tournaments={tournaments}
+                  canEditPlayers={perms.editPlayers}
+                  canManageLinks={perms.manageLinks}
                   onBack={() => navigateTo('teams')}
                   onOpenPlayer={(id) => setSelectedPlayerId(id)}
                   onOpenAddPlayer={(id) => setAddPlayerTeamId(id)}
@@ -189,6 +247,7 @@ export default function App() {
                 <TournamentsPage
                   tournaments={tournaments}
                   teams={teams}
+                  canEditTournaments={perms.editTournaments}
                   onOpenTeam={openTeam}
                   onOpenCreateTournament={() => setShowHostTournamentModal(true)}
                   onUpdateTournament={async (id, payload) => {
@@ -211,6 +270,7 @@ export default function App() {
                 <LinksHubPage
                   links={links}
                   teams={teams}
+                  canManageLinks={perms.manageLinks}
                   onCreateLink={(type = 'team') => setLinkModalState({ open: true, type, teamId: null })}
                   onExtendLink={async (id, hours) => {
                     const target = links.find((l) => l.id === id);
@@ -238,6 +298,8 @@ export default function App() {
               {view === 'requests' && (
                 <RequestsPage
                   requests={requests}
+                  canEditTeams={perms.editTeams}
+                  canManageLinks={perms.manageLinks}
                   onApprove={async (id) => {
                     const res = await api.approveRequest(id);
                     showToast(`${res.teamName} approved & mapped onto Vavuniya District!`);
@@ -258,11 +320,21 @@ export default function App() {
               {view === 'enquiries' && (
                 <EnquiriesPage
                   enquiries={enquiries}
+                  canManageEnquiries={perms.manageEnquiries}
                   onUpdateEnquiry={async (id, status, reply) => {
                     const updated = await api.updateEnquiry(id, { status, reply });
                     setEnquiries((prev) => prev.map((e) => (e.id === id ? updated : e)));
                     showToast(`Enquiry marked as ${status}`);
                   }}
+                />
+              )}
+
+              {view === 'settings' && (
+                <SettingsPage
+                  currentUser={currentUser}
+                  onUserUpdated={(updated) => setCurrentUser(updated)}
+                  onSynced={loadAll}
+                  onToast={showToast}
                 />
               )}
             </motion.div>
@@ -274,6 +346,7 @@ export default function App() {
       <PlayerDrawer
         player={activePlayer}
         teams={teams}
+        canEditPlayers={perms.editPlayers}
         onClose={() => setSelectedPlayerId(null)}
         onOpenTeam={openTeam}
         onUpdateStatus={async (playerId, status) => {
@@ -285,6 +358,22 @@ export default function App() {
           const updated = await api.updatePlayer(playerId, { teamId });
           setPlayers((prev) => prev.map((p) => (p.id === playerId ? updated : p)));
           showToast(`${updated.name} club assignment updated!`);
+        }}
+        onVerifyMobile={async (playerId) => {
+          const res = await api.verifyPlayerMobile(playerId);
+          setPlayers((prev) => prev.map((p) => (p.id === playerId ? res.player : p)));
+          if (res.verified) {
+            const freshTeams = await api.getTeams();
+            setTeams(freshTeams);
+            showToast(res.message);
+          } else {
+            showToast(res.message, true);
+          }
+        }}
+        onUpdateAvatar={async (playerId, avatarUrl) => {
+          const updated = await api.updatePlayer(playerId, { avatarUrl });
+          setPlayers((prev) => prev.map((p) => (p.id === playerId ? updated : p)));
+          showToast(`${updated.name} ID card photo updated!`);
         }}
       />
 
