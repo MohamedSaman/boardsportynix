@@ -389,12 +389,20 @@ export function DashboardPage({
                     onClick={() => onOpenTeam(featuredTeam.id)}
                     className="mx-3 flex-1 max-w-[240px] rounded-3xl bg-gradient-to-b from-slate-50 to-white border border-slate-200/80 shadow-md p-4 flex flex-col items-center text-center cursor-pointer group hover:border-brand-500/50"
                   >
-                    <div
-                      className="w-16 h-16 rounded-2xl flex items-center justify-center text-white text-xl font-extrabold shadow-lg mb-3 transition-transform group-hover:scale-105"
-                      style={{ backgroundColor: featuredTeam.accent }}
-                    >
-                      {featuredTeam.shortCode}
-                    </div>
+                    {featuredTeam.logoUrl ? (
+                      <img
+                        src={featuredTeam.logoUrl}
+                        alt={featuredTeam.name}
+                        className="w-16 h-16 rounded-2xl object-cover shadow-lg mb-3 border border-slate-200 bg-white transition-transform group-hover:scale-105"
+                      />
+                    ) : (
+                      <div
+                        className="w-16 h-16 rounded-2xl flex items-center justify-center text-white text-xl font-extrabold shadow-lg mb-3 transition-transform group-hover:scale-105"
+                        style={{ backgroundColor: featuredTeam.accent }}
+                      >
+                        {featuredTeam.shortCode}
+                      </div>
+                    )}
                     <div className="text-base font-extrabold text-slate-900 group-hover:text-brand-600 transition-colors">
                       {featuredTeam.name}
                     </div>

@@ -14,7 +14,7 @@ import { api, BOARD_TOKEN_KEY } from './api/client';
 import { Navbar } from './components/Navbar';
 import { PlayerDrawer } from './components/PlayerDrawer';
 import { RegistrationLinkModal } from './components/RegistrationLinkModal';
-import { AddPlayerModal, HostTournamentModal, ModalShell, RegisterTeamModal } from './components/Modals';
+import { AddPlayerModal, BulkImportPlayersModal, HostTournamentModal, ModalShell, RegisterTeamModal } from './components/Modals';
 import { Copy, ExternalLink, Clock, Users } from 'lucide-react';
 import { formatDateTime, getPublicLinkUrl } from './utils/format';
 import { DashboardPage } from './pages/DashboardPage';
@@ -64,6 +64,7 @@ export default function App() {
 
   const [showRegisterTeamModal, setShowRegisterTeamModal] = useState(false);
   const [addPlayerTeamId, setAddPlayerTeamId] = useState<string | null>(null);
+  const [bulkImportTeamId, setBulkImportTeamId] = useState<string | null>(null);
   const [showHostTournamentModal, setShowHostTournamentModal] = useState(false);
   const [teamMemberLinkBanner, setTeamMemberLinkBanner] = useState<{
     teamName: string;
@@ -234,12 +235,24 @@ export default function App() {
                   team={activeTeam}
                   players={players}
                   tournaments={tournaments}
+                  canEditTeams={perms.editTeams}
                   canEditPlayers={perms.editPlayers}
                   canManageLinks={perms.manageLinks}
                   onBack={() => navigateTo('teams')}
                   onOpenPlayer={(id) => setSelectedPlayerId(id)}
                   onOpenAddPlayer={(id) => setAddPlayerTeamId(id)}
+                  onOpenBulkImport={(id) => setBulkImportTeamId(id)}
                   onCreateMemberInviteLink={(id) => setLinkModalState({ open: true, type: 'member', teamId: id })}
+                  onUpdateTeamLogo={async (teamId, logoUrl) => {
+                    const updated = await api.updateTeam(teamId, { logoUrl });
+                    setTeams((prev) => prev.map((t) => (t.id === teamId ? updated : t)));
+                    showToast(`${updated.name} logo updated!`);
+                  }}
+                  onUpdateTeamStatus={async (teamId, status, cascadePlayers) => {
+                    const updated = await api.updateTeam(teamId, { status, cascadePlayers });
+                    await loadAll();
+                    showToast(`${updated.name} and squad updated to "${status}"`, status === 'Suspended');
+                  }}
                 />
               )}
 
@@ -472,6 +485,23 @@ export default function App() {
           const created = await api.createPlayer(data);
           setPlayers((prev) => [created, ...prev]);
           showToast(`${created.name} (NIC: ${created.nic}) added to squad!`);
+        }}
+      />
+
+      <BulkImportPlayersModal
+        open={Boolean(bulkImportTeamId)}
+        team={bulkImportTeamId ? teams.find((t) => t.id === bulkImportTeamId) || null : null}
+        onClose={() => setBulkImportTeamId(null)}
+        onSubmit={async (teamId, rows) => {
+          const res = await api.bulkImportPlayers(teamId, rows);
+          await loadAll();
+          showToast(
+            res.skippedCount > 0
+              ? `Imported ${res.inserted} players (${res.skippedCount} skipped)`
+              : `Imported ${res.inserted} players with VAV ID cards!`,
+            res.inserted === 0
+          );
+          return res;
         }}
       />
 

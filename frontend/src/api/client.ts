@@ -38,8 +38,21 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload)
     }),
-  updateTeam: (id: string, payload: Partial<Team>) =>
+  updateTeam: (id: string, payload: Partial<Team> & { cascadePlayers?: boolean }) =>
     request<Team>(`/api/teams/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  bulkImportPlayers: (
+    teamId: string,
+    players: Array<{ jersey?: number; name: string; nic: string; role?: string; phone?: string; email?: string }>
+  ) =>
+    request<{
+      inserted: number;
+      skippedCount: number;
+      skipped: Array<{ row: number; name?: string; nic?: string; reason: string }>;
+      players: Player[];
+    }>(`/api/teams/${teamId}/bulk-players`, {
+      method: 'POST',
+      body: JSON.stringify({ players })
+    }),
 
   // Players
   getPlayers: () => request<Player[]>('/api/players'),

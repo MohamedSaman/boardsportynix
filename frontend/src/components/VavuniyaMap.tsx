@@ -124,16 +124,16 @@ export function VavuniyaMap({
       const isSelected = team.id === selectedPinId;
       const squadCount = players.filter((p) => p.teamId === team.id).length;
 
+      const badgeInner = team.logoUrl
+        ? `<img src="${team.logoUrl.replace(/"/g, '&quot;')}" alt="" style="width:26px;height:26px;border-radius:9999px;object-fit:cover;background:#fff;" />`
+        : `<div style="width:26px;height:26px;border-radius:9999px;background:${team.accent || '#0A8442'};color:#fff;font-weight:800;font-size:10px;display:flex;align-items:center;justify-content:center;">${team.shortCode}</div>`;
+
       const iconHtml = `
         <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);cursor:pointer;">
           <div style="background:#fff;border-radius:9999px;padding:3px;box-shadow:0 6px 18px rgba(15,23,42,0.28);border:2px solid ${
             isSelected ? '#0A8442' : '#ffffff'
           };display:flex;align-items:center;gap:5px;padding-right:8px;">
-            <div style="width:26px;height:26px;border-radius:9999px;background:${
-              team.accent || '#0A8442'
-            };color:#fff;font-weight:800;font-size:10px;display:flex;align-items:center;justify-content:center;">
-              ${team.shortCode}
-            </div>
+            ${badgeInner}
             <span style="font-family:Plus Jakarta Sans,sans-serif;font-size:10px;font-weight:800;color:#0f172a;white-space:nowrap;max-width:110px;overflow:hidden;text-overflow:ellipsis;">
               ${team.name}
             </span>
@@ -290,12 +290,20 @@ export function VavuniyaMap({
             exit={{ opacity: 0, y: 10 }}
             className="flex absolute bottom-3 left-3 right-3 sm:right-auto sm:bottom-4 sm:left-4 z-30 items-center justify-between gap-2.5 sm:gap-3 bg-slate-900/90 backdrop-blur-md text-white pl-2.5 pr-2 py-2 rounded-2xl border border-white/10 shadow-xl"
           >
-            <div
-              className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center font-extrabold text-xs text-white shrink-0"
-              style={{ backgroundColor: selectedTeam.accent }}
-            >
-              {selectedTeam.shortCode}
-            </div>
+            {selectedTeam.logoUrl ? (
+              <img
+                src={selectedTeam.logoUrl}
+                alt={selectedTeam.name}
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl object-cover bg-white shrink-0"
+              />
+            ) : (
+              <div
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center font-extrabold text-xs text-white shrink-0"
+                style={{ backgroundColor: selectedTeam.accent }}
+              >
+                {selectedTeam.shortCode}
+              </div>
+            )}
             <div className="text-xs min-w-0 flex-1">
               <div className="font-extrabold flex items-center gap-1.5">
                 <span className="truncate">{selectedTeam.name}</span>

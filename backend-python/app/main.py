@@ -331,6 +331,7 @@ def create_team(
         "status": str(payload.get("status") or "Active"),
         "rank": int(payload.get("rank") or rank),
         "regDate": str(payload.get("regDate") or datetime.now().strftime("%Y-%m-%d")),
+        "logoUrl": str(payload.get("logoUrl") or ""),
         "coverUrl": str(payload.get("coverUrl") or f"/grounds/ground-{(rank % 3) + 1}.svg"),
         "appVerified": False,
         "verificationStatus": "Unverified",
@@ -364,7 +365,7 @@ def update_team(
     allowed = {
         "name", "area", "ground", "captain", "captainRole", "manager",
         "phone", "status", "rank", "accent", "winRate", "tournamentsCount",
-        "lat", "lng", "mapX", "mapY",
+        "lat", "lng", "mapX", "mapY", "logoUrl", "coverUrl",
     }
     updates = {k: v for k, v in payload.items() if k in allowed and v is not None}
     if ("area" in updates or "ground" in updates) and "lat" not in updates and "lng" not in updates:
@@ -377,7 +378,116 @@ def update_team(
 
     if updates:
         db.teams.update_one({"id": team_id}, {"$set": updates})
+
+    if payload.get("cascadePlayers") and "status" in updates:
+        next_status = str(updates["status"])
+        if next_status == "Suspended":
+            db.players.update_many({"teamId": team_id}, {"$set": {"status": "Suspended"}})
+        elif next_status == "On Hold":
+            db.players.update_many(
+                {"teamId": team_id, "status": "Active - Playing"},
+                {"$set": {"status": "On Hold"}},
+            )
+        elif next_status == "Active":
+            db.players.update_many(
+                {"teamId": team_id, "status": {"$in": ["Suspended", "On Hold"]}},
+                {"$set": {"status": "Active - Playing"}},
+            )
+
     return db.teams.find_one({"id": team_id}, {"_id": 0}) or existing
+
+
+@app.post("/api/teams/{team_id}/bulk-players", status_code=201)
+def bulk_import_team_players(
+    team_id: str,
+    payload: dict[str, Any] = Body(...),
+    x_board_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Bulk import Excel/CSV roster rows (No, Name, NIC, optional Role/Phone/Email) into a club."""
+    db = get_db()
+    require_permission(db, x_board_token, "editPlayers")
+    team = db.teams.find_one({"id": team_id}, {"_id": 0})
+    if not team:
+        raise HTTPException(status_code=404, detail="Team not found.")
+
+    rows = payload.get("players") or []
+    if not isinstance(rows, list) or len(rows) == 0:
+        raise HTTPException(status_code=400, detail="Provide at least one player row to import.")
+
+    created: list[dict[str, Any]] = []
+    skipped: list[dict[str, Any]] = []
+    team_area = str(team.get("area") or "Vavuniya Town")
+
+    for idx, row in enumerate(rows, 1):
+        if not isinstance(row, dict):
+            continue
+        name = str(row.get("name") or "").strip()
+        raw_nic = str(row.get("nic") or "").strip()
+        if not name or not raw_nic:
+            skipped.append({"row": idx, "name": name, "reason": "Missing name or NIC"})
+            continue
+        try:
+            nic = normalize_and_validate_nic(raw_nic)
+        except HTTPException as exc:
+            skipped.append({"row": idx, "name": name, "nic": raw_nic, "reason": str(exc.detail)})
+            continue
+
+        dup = db.players.find_one({"nic": nic}, {"_id": 0})
+        if dup:
+            dup_team = db.teams.find_one({"id": dup.get("teamId")}, {"_id": 0, "name": 1}) if dup.get("teamId") else None
+            where = dup_team["name"] if dup_team else "another club"
+            skipped.append({"row": idx, "name": name, "nic": nic, "reason": f"Duplicate NIC ({dup['name']} — already in {where})"})
+            continue
+
+        raw_email = str(row.get("email") or "").strip()
+        raw_phone = str(row.get("phone") or "").strip()
+        player_id = _next_vav_player_id(db)
+        jersey_val = row.get("jersey")
+        jersey = int(jersey_val) if str(jersey_val or "").isdigit() else idx
+        player_doc: dict[str, Any] = {
+            "id": player_id,
+            "teamId": team_id,
+            "name": name,
+            "role": str(row.get("role") or "All-Rounder"),
+            "status": "Active - Playing",
+            "jersey": jersey,
+            "area": str(row.get("area") or team_area),
+            "nic": nic,
+            "avatarUrl": str(row.get("avatarUrl") or _default_player_avatar(player_id)),
+            "phone": raw_phone,
+            "phoneNormalized": normalize_phone_sl(raw_phone),
+            "email": raw_email,
+            "emailNormalized": normalize_email(raw_email),
+            "dob": str(row.get("dob") or ""),
+            "address": str(row.get("address") or team_area),
+            "emergencyContact": "",
+            "batting": "Right-hand bat",
+            "bowling": "Right-arm medium",
+            "matches": 0,
+            "runs": 0,
+            "wickets": 0,
+            "sr": 0.0,
+            "sportRate": 0.0,
+            "appVerified": False,
+            "verificationStatus": "Unverified",
+            "mobileUserId": None,
+            "verifiedAt": None,
+            "isCaptain": bool(row.get("isCaptain", idx == 1)),
+            "history": [{"period": f"{datetime.now().year}–Present", "club": team["name"], "status": "Active"}],
+            "source": "bulk-import",
+            "externalId": None,
+            "createdAt": to_iso_z(now_utc()),
+        }
+        db.players.insert_one(player_doc)
+        created.append(strip_id(player_doc) or {})
+
+    recalculate_team_verification(db, team_id)
+    return {
+        "inserted": len(created),
+        "skippedCount": len(skipped),
+        "skipped": skipped,
+        "players": created,
+    }
 
 
 # ---------------------------------------------------------------------------

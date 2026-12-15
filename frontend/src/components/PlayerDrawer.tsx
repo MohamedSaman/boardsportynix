@@ -435,21 +435,30 @@ export function PlayerDrawer({
                 <>
                   <div className="space-y-2">
                     <label className="text-xs font-extrabold text-slate-700">Live Playing Eligibility Status</label>
-                    <div className="grid grid-cols-2 gap-2">
-                      {['Active - Playing', 'Inactive', 'Injured', 'Free Agent'].map((st) => (
-                        <button
-                          key={st}
-                          type="button"
-                          onClick={() => onUpdateStatus(player.id, st)}
-                          className={`px-3 py-2.5 rounded-xl text-xs font-bold border transition-all ${
-                            player.status === st
-                              ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
-                              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                          }`}
-                        >
-                          {st}
-                        </button>
-                      ))}
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {['Active - Playing', 'On Hold', 'Suspended', 'Injured', 'Inactive', 'Free Agent'].map((st) => {
+                        const isSelected = player.status === st;
+                        const activeStyle =
+                          st === 'Suspended'
+                            ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+                            : st === 'On Hold'
+                              ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
+                              : 'bg-slate-900 text-white border-slate-900 shadow-sm';
+                        return (
+                          <button
+                            key={st}
+                            type="button"
+                            onClick={() => onUpdateStatus(player.id, st)}
+                            className={`px-3 py-2.5 rounded-xl text-xs font-bold border transition-all ${
+                              isSelected
+                                ? activeStyle
+                                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                            }`}
+                          >
+                            {st}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 

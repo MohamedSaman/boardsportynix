@@ -30,6 +30,7 @@ export interface Team {
   status: string;
   rank: number;
   regDate: string;
+  logoUrl?: string;
   coverUrl?: string;
   appVerified?: boolean;
   verificationStatus?: string;

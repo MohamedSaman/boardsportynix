@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Search, Plus, MapPin, ArrowRight, ArrowLeft, UserPlus, User, Phone, Trophy, Link2 } from 'lucide-react';
+import { Search, Plus, MapPin, ArrowRight, ArrowLeft, UserPlus, User, Phone, Trophy, Link2, Upload, Camera, Ban, PauseCircle, CheckCircle2 } from 'lucide-react';
 import type { Team, Player, Tournament } from '../types';
 import { StatusPill, AppVerifiedBadge } from '../components/StatusPill';
 
@@ -95,12 +95,20 @@ export function TeamsDirectoryPage({
                   <div className="absolute top-2.5 right-2.5 flex flex-col items-end gap-1">
                     <StatusPill status={team.status} />
                   </div>
-                  <div
-                    className="absolute bottom-2.5 left-4 w-10 h-10 rounded-xl text-white font-extrabold text-sm flex items-center justify-center shadow-lg border-2 border-white"
-                    style={{ backgroundColor: team.accent }}
-                  >
-                    {team.shortCode}
-                  </div>
+                  {team.logoUrl ? (
+                    <img
+                      src={team.logoUrl}
+                      alt={team.name}
+                      className="absolute bottom-2.5 left-4 w-11 h-11 rounded-xl object-cover shadow-lg border-2 border-white bg-white"
+                    />
+                  ) : (
+                    <div
+                      className="absolute bottom-2.5 left-4 w-10 h-10 rounded-xl text-white font-extrabold text-sm flex items-center justify-center shadow-lg border-2 border-white"
+                      style={{ backgroundColor: team.accent }}
+                    >
+                      {team.shortCode}
+                    </div>
+                  )}
                   <div className="absolute bottom-2.5 right-2.5">
                     <AppVerifiedBadge verified={team.appVerified} statusLabel={team.verificationStatus} compact />
                   </div>
@@ -149,24 +157,34 @@ export function TeamDetailPage({
   team,
   players,
   tournaments,
+  canEditTeams,
   canEditPlayers,
   canManageLinks,
   onBack,
   onOpenPlayer,
   onOpenAddPlayer,
-  onCreateMemberInviteLink
+  onOpenBulkImport,
+  onCreateMemberInviteLink,
+  onUpdateTeamLogo,
+  onUpdateTeamStatus
 }: {
   team: Team;
   players: Player[];
   tournaments: Tournament[];
+  canEditTeams: boolean;
   canEditPlayers: boolean;
   canManageLinks: boolean;
   onBack: () => void;
   onOpenPlayer: (playerId: string) => void;
   onOpenAddPlayer: (teamId: string) => void;
+  onOpenBulkImport: (teamId: string) => void;
   onCreateMemberInviteLink: (teamId: string) => void;
+  onUpdateTeamLogo: (teamId: string, logoUrl: string) => Promise<void>;
+  onUpdateTeamStatus: (teamId: string, status: string, cascadePlayers: boolean) => Promise<void>;
 }) {
   const [tab, setTab] = useState<'squad' | 'ongoing' | 'history'>('squad');
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
   const squad = players.filter((p) => p.teamId === team.id);
   const ongoing = tournaments.filter(
     (t) => t.status === 'Ongoing' && (t.organizerTeamId === team.id || t.participatingIds.includes(team.id))
@@ -186,7 +204,7 @@ export function TeamDetailPage({
           <ArrowLeft className="w-4 h-4" />
           Back to All Clubs
         </button>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {canManageLinks && (
             <button
               type="button"
@@ -198,25 +216,74 @@ export function TeamDetailPage({
             </button>
           )}
           {canEditPlayers && (
-            <button
-              type="button"
-              onClick={() => onOpenAddPlayer(team.id)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold shadow-sm"
-            >
-              <UserPlus className="w-4 h-4" />
-              Add Player
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => onOpenBulkImport(team.id)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold shadow-sm"
+              >
+                <Upload className="w-3.5 h-3.5 text-brand-500" />
+                Bulk Import (Excel)
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenAddPlayer(team.id)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold shadow-sm"
+              >
+                <UserPlus className="w-4 h-4" />
+                Add Player
+              </button>
+            </>
           )}
         </div>
       </div>
 
       <div className="bg-white rounded-[24px] p-5 sm:p-6 shadow-card border border-slate-200/60 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
         <div className="flex items-center gap-4">
-          <div
-            className="w-16 h-16 sm:w-20 sm:h-20 rounded-3xl text-white font-extrabold text-2xl flex items-center justify-center shadow-lg shrink-0"
-            style={{ backgroundColor: team.accent }}
-          >
-            {team.shortCode}
+          <div className="relative shrink-0">
+            {team.logoUrl ? (
+              <img
+                src={team.logoUrl}
+                alt={team.name}
+                className="w-16 h-16 sm:w-20 sm:h-20 rounded-3xl object-cover shadow-lg border-2 border-slate-200 bg-white"
+              />
+            ) : (
+              <div
+                className="w-16 h-16 sm:w-20 sm:h-20 rounded-3xl text-white font-extrabold text-2xl flex items-center justify-center shadow-lg"
+                style={{ backgroundColor: team.accent }}
+              >
+                {team.shortCode}
+              </div>
+            )}
+            {canEditTeams && (
+              <label
+                title="Upload Team Logo"
+                className="cursor-pointer absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-slate-900 hover:bg-brand-600 text-white flex items-center justify-center shadow-md border-2 border-white transition-colors"
+              >
+                <Camera className={`w-3.5 h-3.5 ${uploadingLogo ? 'animate-pulse' : ''}`} />
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(ev) => {
+                    const file = ev.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = async () => {
+                      if (typeof reader.result === 'string') {
+                        setUploadingLogo(true);
+                        try {
+                          await onUpdateTeamLogo(team.id, reader.result);
+                        } finally {
+                          setUploadingLogo(false);
+                        }
+                      }
+                    };
+                    reader.readAsDataURL(file);
+                  }}
+                />
+              </label>
+            )}
           </div>
           <div>
             <div className="flex items-center gap-2.5 flex-wrap">
@@ -236,6 +303,56 @@ export function TeamDetailPage({
                 <Phone className="w-3.5 h-3.5 text-brand-500" /> {team.phone}
               </span>
             </div>
+            {canEditTeams && (
+              <div className="flex flex-wrap items-center gap-2 mt-3 pt-2.5 border-t border-slate-100">
+                <span className="text-[11px] font-bold text-slate-400">Club &amp; Squad Action:</span>
+                <button
+                  type="button"
+                  disabled={updatingStatus || team.status === 'Active'}
+                  onClick={async () => {
+                    setUpdatingStatus(true);
+                    try {
+                      await onUpdateTeamStatus(team.id, 'Active', true);
+                    } finally {
+                      setUpdatingStatus(false);
+                    }
+                  }}
+                  className="px-3 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 disabled:opacity-40 text-emerald-700 border border-emerald-200 text-[11px] font-bold inline-flex items-center gap-1"
+                >
+                  <CheckCircle2 className="w-3 h-3" /> Activate All
+                </button>
+                <button
+                  type="button"
+                  disabled={updatingStatus || team.status === 'On Hold'}
+                  onClick={async () => {
+                    setUpdatingStatus(true);
+                    try {
+                      await onUpdateTeamStatus(team.id, 'On Hold', true);
+                    } finally {
+                      setUpdatingStatus(false);
+                    }
+                  }}
+                  className="px-3 py-1 rounded-full bg-amber-50 hover:bg-amber-100 disabled:opacity-40 text-amber-800 border border-amber-200 text-[11px] font-bold inline-flex items-center gap-1"
+                >
+                  <PauseCircle className="w-3 h-3" /> Hold Team &amp; Squad
+                </button>
+                <button
+                  type="button"
+                  disabled={updatingStatus || team.status === 'Suspended'}
+                  onClick={async () => {
+                    setUpdatingStatus(true);
+                    try {
+                      await onUpdateTeamStatus(team.id, 'Suspended', true);
+                    } finally {
+                      setUpdatingStatus(false);
+                    }
+                  }}
+                  className="px-3 py-1 rounded-full bg-rose-50 hover:bg-rose-600 hover:text-white disabled:opacity-40 text-rose-700 border border-rose-200 text-[11px] font-bold inline-flex items-center gap-1 transition-colors"
+                >
+                  <Ban className="w-3 h-3" /> Suspend Team &amp; Players
+                </button>
+              </div>
+            )}
           </div>
         </div>
 

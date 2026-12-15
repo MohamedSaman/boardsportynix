@@ -57,25 +57,27 @@ export function RegisterTeamModal({
 }: {
   open: boolean;
   onClose: () => void;
-  onSubmit: (data: { name: string; area: string; ground: string; captain: string; phone: string }) => Promise<void>;
+  onSubmit: (data: { name: string; area: string; ground: string; captain: string; phone: string; logoUrl?: string }) => Promise<void>;
 }) {
   const [name, setName] = useState('');
   const [area, setArea] = useState('');
   const [ground, setGround] = useState('');
   const [captain, setCaptain] = useState('');
   const [phone, setPhone] = useState('');
+  const [logoUrl, setLogoUrl] = useState('');
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     try {
-      await onSubmit({ name, area, ground, captain, phone });
+      await onSubmit({ name, area, ground, captain, phone, ...(logoUrl ? { logoUrl } : {}) });
       setName('');
       setArea('');
       setGround('');
       setCaptain('');
       setPhone('');
+      setLogoUrl('');
       onClose();
     } finally {
       setLoading(false);
@@ -155,6 +157,40 @@ export function RegisterTeamModal({
               placeholder="+94 77 000 0000"
               className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold focus:outline-none focus:border-brand-500"
             />
+          </div>
+        </div>
+        <div>
+          <label className="font-bold text-slate-700 block mb-1.5">Team Logo Image (Optional)</label>
+          <div className="flex items-center gap-3">
+            {logoUrl ? (
+              <img src={logoUrl} alt="Team Logo Preview" className="w-11 h-11 rounded-2xl object-cover border border-slate-200 bg-white shrink-0" />
+            ) : (
+              <div className="w-11 h-11 rounded-2xl bg-slate-100 border border-dashed border-slate-300 flex items-center justify-center text-[10px] font-bold text-slate-400 shrink-0">
+                LOGO
+              </div>
+            )}
+            <label className="cursor-pointer h-10 px-4 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 inline-flex items-center">
+              Upload Team Logo
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(ev) => {
+                  const file = ev.target.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    if (typeof reader.result === 'string') setLogoUrl(reader.result);
+                  };
+                  reader.readAsDataURL(file);
+                }}
+              />
+            </label>
+            {logoUrl && (
+              <button type="button" onClick={() => setLogoUrl('')} className="text-[11px] font-bold text-rose-600">
+                Remove
+              </button>
+            )}
           </div>
         </div>
         <div className="flex justify-end gap-2 pt-2">
@@ -528,6 +564,141 @@ export function HostTournamentModal({
           </button>
           <button type="submit" disabled={loading} className="h-10 px-5 rounded-full bg-brand-500 hover:bg-brand-600 text-white font-bold">
             {loading ? 'Launching...' : 'Launch Tournament'}
+          </button>
+        </div>
+      </form>
+    </ModalShell>
+  );
+}
+
+export function BulkImportPlayersModal({
+  open,
+  team,
+  onClose,
+  onSubmit
+}: {
+  open: boolean;
+  team: Team | null;
+  onClose: () => void;
+  onSubmit: (
+    teamId: string,
+    rows: Array<{ jersey?: number; name: string; nic: string; role?: string; phone?: string; email?: string }>
+  ) => Promise<{
+    inserted: number;
+    skippedCount: number;
+    skipped?: Array<{ row: number; name?: string; nic?: string; reason: string }>;
+  }>;
+}) {
+  const [rawText, setRawText] = useState('');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const parseRows = (input: string) => {
+    const lines = input
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    const parsed: Array<{ jersey?: number; name: string; nic: string; phone?: string; email?: string }> = [];
+    for (const line of lines) {
+      if (/^(no\b|#|name\b)/i.test(line) && /nic/i.test(line)) continue;
+      // Match trailing or embedded Sri Lankan NIC (12 digits or 9 digits + V/X)
+      const nicMatch = line.match(/(\d{9}[VvXx]|\d{12})/);
+      if (!nicMatch) continue;
+      const nic = nicMatch[1].toUpperCase();
+      const beforeNic = line.slice(0, nicMatch.index).replace(/[\t,;]+$/g, '').trim();
+      const afterNic = line.slice((nicMatch.index || 0) + nic.length).trim();
+
+      let jersey: number | undefined;
+      let name = beforeNic;
+      const numPrefix = beforeNic.match(/^(\d{1,3})[\t\s,.)]+(.+)$/);
+      if (numPrefix) {
+        jersey = Number(numPrefix[1]);
+        name = numPrefix[2].trim();
+      }
+      name = name.replace(/[\t,;]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+      if (!name) continue;
+
+      const emailMatch = afterNic.match(/([^\s,;]+@[^\s,;]+)/);
+      const phoneMatch = afterNic.match(/((?:\+94|0)?7\d{8})/);
+      parsed.push({
+        ...(jersey ? { jersey } : {}),
+        name,
+        nic,
+        ...(phoneMatch ? { phone: phoneMatch[1] } : {}),
+        ...(emailMatch ? { email: emailMatch[1] } : {})
+      });
+    }
+    return parsed;
+  };
+
+  const preview = parseRows(rawText);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!team) return;
+    if (preview.length === 0) {
+      setErrorMsg('No valid rows detected. Include Name and Sri Lankan NIC on each line.');
+      return;
+    }
+    setErrorMsg(null);
+    setLoading(true);
+    try {
+      const res = await onSubmit(team.id, preview);
+      if (res.inserted > 0 && (res.skippedCount || 0) === 0) {
+        setRawText('');
+        onClose();
+      } else if (res.skipped && res.skipped.length > 0) {
+        const sample = res.skipped
+          .slice(0, 4)
+          .map((s) => `Row ${s.row} (${s.name || s.nic}): ${s.reason}`)
+          .join(' • ');
+        const more = res.skipped.length > 4 ? ` (+${res.skipped.length - 4} more)` : '';
+        setErrorMsg(`Imported ${res.inserted}, skipped ${res.skipped.length}: ${sample}${more}`);
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Bulk import failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <ModalShell open={open} title={`Bulk Import Players — ${team ? team.name : 'Club'}`} onClose={onClose}>
+      <form onSubmit={handleSubmit} className="space-y-3.5 text-xs">
+        {errorMsg && (
+          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-bold">{errorMsg}</div>
+        )}
+        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 leading-relaxed">
+          Copy and paste rows directly from Excel or a table (e.g. <strong>No | Name | NIC No</strong>):
+          <pre className="mt-1.5 font-mono text-[10px] text-slate-800 bg-white p-2 rounded-lg border border-slate-200 overflow-x-auto">
+{`1\tBalaiya Deepan\t198512803684
+2\tKamalendran Venusan\t931981781V`}
+          </pre>
+        </div>
+        <div>
+          <label className="font-bold text-slate-700 block mb-1">
+            Paste Player Rows * ({preview.length} valid player{preview.length === 1 ? '' : 's'} detected)
+          </label>
+          <textarea
+            rows={7}
+            required
+            value={rawText}
+            onChange={(e) => setRawText(e.target.value)}
+            placeholder="Paste rows here from Excel / Google Sheets..."
+            className="w-full p-3 rounded-xl border border-slate-200 font-mono text-[11px] focus:outline-none focus:border-brand-500"
+          />
+        </div>
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" onClick={onClose} className="h-10 px-4 rounded-full border border-slate-200 font-bold text-slate-600">
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={loading || preview.length === 0}
+            className="h-10 px-5 rounded-full bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white font-bold"
+          >
+            {loading ? 'Importing...' : `Import ${preview.length} Players`}
           </button>
         </div>
       </form>

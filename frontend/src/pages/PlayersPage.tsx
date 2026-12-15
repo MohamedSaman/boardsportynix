@@ -88,6 +88,8 @@ export function PlayersPage({
           >
             <option value="All">All Statuses</option>
             <option value="Active - Playing">Active - Playing</option>
+            <option value="On Hold">On Hold</option>
+            <option value="Suspended">Suspended</option>
             <option value="Injured">Injured</option>
             <option value="Inactive">Inactive</option>
             <option value="Free Agent">Free Agent</option>
