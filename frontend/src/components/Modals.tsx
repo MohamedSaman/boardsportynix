@@ -227,6 +227,7 @@ export function AddPlayerModal({
     dob?: string;
     address?: string;
     avatarUrl?: string;
+    isCaptain?: boolean;
   }) => Promise<void>;
 }) {
   const [name, setName] = useState('');
@@ -239,6 +240,7 @@ export function AddPlayerModal({
   const [dob, setDob] = useState('');
   const [address, setAddress] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('/avatars/player-1.svg');
+  const [isCaptain, setIsCaptain] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -266,7 +268,8 @@ export function AddPlayerModal({
         email,
         dob,
         address,
-        avatarUrl
+        avatarUrl,
+        isCaptain
       });
       setName('');
       setNic('');
@@ -274,6 +277,7 @@ export function AddPlayerModal({
       setEmail('');
       setDob('');
       setAddress('');
+      setIsCaptain(false);
       onClose();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to add player');
@@ -430,6 +434,17 @@ export function AddPlayerModal({
             </label>
           </div>
         </div>
+        <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={isCaptain}
+            onChange={(e) => setIsCaptain(e.target.checked)}
+            className="w-4 h-4 accent-amber-500 rounded"
+          />
+          <span className="font-bold text-slate-800">
+            Team Captain <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black ml-1">C</span>
+          </span>
+        </label>
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className="h-10 px-4 rounded-full border border-slate-200 font-bold text-slate-600">
             Cancel

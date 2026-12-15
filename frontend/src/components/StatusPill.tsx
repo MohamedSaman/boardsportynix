@@ -110,3 +110,25 @@ export function AppVerifiedBadge({
     </span>
   );
 }
+
+export function isTeamCaptain(
+  player: { name: string; isCaptain?: boolean },
+  team?: { captain?: string } | null
+): boolean {
+  if (player.isCaptain) return true;
+  if (!team?.captain) return false;
+  return player.name.trim().toLowerCase() === team.captain.trim().toLowerCase();
+}
+
+export function CaptainBadge({ size = 'sm' }: { size?: 'xs' | 'sm' }) {
+  const cls = size === 'xs' ? 'w-4 h-4 text-[9px]' : 'w-5 h-5 text-[10px]';
+  return (
+    <span
+      title="Team Captain"
+      aria-label="Team Captain"
+      className={`inline-flex items-center justify-center rounded-full bg-amber-400 text-slate-950 font-black border border-amber-500/60 shadow-sm shrink-0 leading-none ${cls}`}
+    >
+      C
+    </span>
+  );
+}

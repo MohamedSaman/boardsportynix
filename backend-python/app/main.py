@@ -442,6 +442,10 @@ def bulk_import_team_players(
         raw_email = str(row.get("email") or "").strip()
         raw_phone = str(row.get("phone") or "").strip()
         player_id = _next_vav_player_id(db)
+    is_captain = bool(payload.get("isCaptain", False))
+    if is_captain and team_id:
+        db.players.update_many({"teamId": team_id}, {"$set": {"isCaptain": False}})
+        db.teams.update_one({"id": team_id}, {"$set": {"captain": name}})
         jersey_val = row.get("jersey")
         jersey = int(jersey_val) if str(jersey_val or "").isdigit() else idx
         player_doc: dict[str, Any] = {
@@ -589,6 +593,10 @@ def create_player(
         club_name = team["name"]
 
     player_id = _next_vav_player_id(db)
+    is_captain = bool(payload.get("isCaptain", False))
+    if is_captain and team_id:
+        db.players.update_many({"teamId": team_id}, {"$set": {"isCaptain": False}})
+        db.teams.update_one({"id": team_id}, {"$set": {"captain": name}})
 
     player_doc: dict[str, Any] = {
         "id": player_id,
@@ -618,7 +626,7 @@ def create_player(
         "verificationStatus": "Unverified",
         "mobileUserId": None,
         "verifiedAt": None,
-        "isCaptain": bool(payload.get("isCaptain", False)),
+        "isCaptain": is_captain,
         "history": payload.get("history")
         or [{"period": f"{datetime.now().year}–Present", "club": club_name, "status": "Active"}],
         "source": str(payload.get("source") or "board"),
@@ -728,6 +736,17 @@ def update_player(
         updates["teamId"] = new_team_id
         updates["isCaptain"] = False
         updates["history"] = history
+
+    if "isCaptain" in payload and payload["isCaptain"] is not None:
+        is_capt = bool(payload["isCaptain"])
+        updates["isCaptain"] = is_capt
+        target_tid = updates.get("teamId", old_team_id)
+        if is_capt and target_tid:
+            db.players.update_many(
+                {"teamId": target_tid, "id": {"$ne": player_id}},
+                {"$set": {"isCaptain": False}},
+            )
+            db.teams.update_one({"id": target_tid}, {"$set": {"captain": existing["name"]}})
 
     if updates:
         db.players.update_one({"id": player_id}, {"$set": updates})
@@ -1193,6 +1212,10 @@ def submit_public_link(
         target_team_name = target_team["name"]
 
     player_id = _next_vav_player_id(db)
+    is_captain = bool(payload.get("isCaptain", False))
+    if is_captain and team_id:
+        db.players.update_many({"teamId": team_id}, {"$set": {"isCaptain": False}})
+        db.teams.update_one({"id": team_id}, {"$set": {"captain": name}})
 
     player_doc = {
         "id": player_id,

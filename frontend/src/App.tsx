@@ -388,6 +388,17 @@ export default function App() {
           setPlayers((prev) => prev.map((p) => (p.id === playerId ? updated : p)));
           showToast(`${updated.name} ID card photo updated!`);
         }}
+        onToggleCaptain={async (playerId, isCaptain) => {
+          const updated = await api.updatePlayer(playerId, { isCaptain });
+          const [freshTeams, freshPlayers] = await Promise.all([api.getTeams(), api.getPlayers()]);
+          setTeams(freshTeams);
+          setPlayers(freshPlayers);
+          showToast(
+            isCaptain
+              ? `${updated.name} set as Team Captain (C)`
+              : `${updated.name} removed as Team Captain`
+          );
+        }}
       />
 
       {/* Modals */}
@@ -483,7 +494,13 @@ export default function App() {
         onClose={() => setAddPlayerTeamId(null)}
         onSubmit={async (data) => {
           const created = await api.createPlayer(data);
-          setPlayers((prev) => [created, ...prev]);
+          if (created.isCaptain) {
+            const [freshTeams, freshPlayers] = await Promise.all([api.getTeams(), api.getPlayers()]);
+            setTeams(freshTeams);
+            setPlayers(freshPlayers);
+          } else {
+            setPlayers((prev) => [created, ...prev]);
+          }
           showToast(`${created.name} (NIC: ${created.nic}) added to squad!`);
         }}
       />

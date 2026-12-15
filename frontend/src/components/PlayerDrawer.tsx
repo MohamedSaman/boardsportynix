@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { X, ArrowRightLeft, Smartphone, RefreshCw, Printer, Camera } from 'lucide-react';
 import type { Player, Team } from '../types';
-import { AppVerifiedBadge, SportynixLogo, StatusPill } from './StatusPill';
+import { AppVerifiedBadge, CaptainBadge, SportynixLogo, StatusPill, isTeamCaptain } from './StatusPill';
 
 interface PlayerDrawerProps {
   player: Player | null;
@@ -14,6 +14,7 @@ interface PlayerDrawerProps {
   onTransferTeam: (playerId: string, teamId: string | null) => Promise<void>;
   onVerifyMobile: (playerId: string) => Promise<void>;
   onUpdateAvatar?: (playerId: string, avatarUrl: string) => Promise<void>;
+  onToggleCaptain?: (playerId: string, isCaptain: boolean) => Promise<void>;
 }
 
 function PlayerBarcode({ code }: { code: string }) {
@@ -71,11 +72,14 @@ export function PlayerDrawer({
   onUpdateStatus,
   onTransferTeam,
   onVerifyMobile,
-  onUpdateAvatar
+  onUpdateAvatar,
+  onToggleCaptain
 }: PlayerDrawerProps) {
   const [checkingMobile, setCheckingMobile] = useState(false);
   const [savingPhoto, setSavingPhoto] = useState(false);
+  const [savingCaptain, setSavingCaptain] = useState(false);
   const team = player?.teamId ? teams.find((t) => t.id === player.teamId) : null;
+  const isCapt = player ? isTeamCaptain(player, team) : false;
 
   const avatarSrc = player?.avatarUrl || '/avatars/player-1.svg';
 
@@ -155,7 +159,7 @@ export function PlayerDrawer({
           <div class="jersey">JERSEY #${player.jersey}</div>
         </div>
         <div class="info">
-          <div class="pname">${player.name}</div>
+          <div class="pname">${player.name}${isCapt ? ' (C)' : ''}</div>
           <div class="pclub">${clubLabel} • ${player.role}</div>
           <div class="fields">
             <div><div class="lbl">Board ID</div><div class="val">${player.id}</div></div>
@@ -287,11 +291,7 @@ export function PlayerDrawer({
                       <h2 className="text-[15px] font-black uppercase tracking-tight text-slate-900 truncate leading-tight">
                         {player.name}
                       </h2>
-                      {player.isCaptain && (
-                        <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[8px] font-black shrink-0">
-                          CPT
-                        </span>
-                      )}
+                      {isCapt && <CaptainBadge size="xs" />}
                     </div>
                     <div className="text-[11px] font-extrabold text-brand-700 truncate">
                       {team ? team.name : 'Free Agent'} • {player.role}
@@ -480,6 +480,41 @@ export function PlayerDrawer({
                       ))}
                     </select>
                   </div>
+
+                  {player.teamId && onToggleCaptain && (
+                    <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-amber-200/80 bg-amber-50/60">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <CaptainBadge size="sm" />
+                        <div className="min-w-0">
+                          <div className="text-xs font-extrabold text-slate-900">Team Captain Role</div>
+                          <div className="text-[11px] font-medium text-slate-500 truncate">
+                            {isCapt
+                              ? `Currently Captain of ${team?.name || 'club'}`
+                              : `Show "C" badge on ${team?.name || 'team'} player list`}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={savingCaptain}
+                        onClick={async () => {
+                          setSavingCaptain(true);
+                          try {
+                            await onToggleCaptain(player.id, !isCapt);
+                          } finally {
+                            setSavingCaptain(false);
+                          }
+                        }}
+                        className={`h-8 px-3.5 rounded-full text-[11px] font-extrabold border transition-colors shrink-0 ${
+                          isCapt
+                            ? 'bg-white border-slate-200 text-slate-700 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200'
+                            : 'bg-amber-400 border-amber-500/60 text-slate-950 hover:bg-amber-300'
+                        }`}
+                      >
+                        {savingCaptain ? 'Saving...' : isCapt ? 'Remove (C)' : 'Make Captain (C)'}
+                      </button>
+                    </div>
+                  )}
                 </>
               )}
 

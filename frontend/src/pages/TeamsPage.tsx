@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Search, Plus, MapPin, ArrowRight, ArrowLeft, UserPlus, User, Phone, Trophy, Link2, Upload, Camera, Ban, PauseCircle, CheckCircle2 } from 'lucide-react';
 import type { Team, Player, Tournament } from '../types';
-import { StatusPill, AppVerifiedBadge } from '../components/StatusPill';
+import { StatusPill, AppVerifiedBadge, CaptainBadge, isTeamCaptain } from '../components/StatusPill';
 
 export function TeamsDirectoryPage({
   teams,
@@ -416,7 +416,10 @@ export function TeamDetailPage({
                     className="w-10 h-10 rounded-2xl object-cover bg-slate-100 border border-slate-200 shrink-0"
                   />
                   <div className="min-w-0">
-                    <div className="font-extrabold text-xs text-slate-900 truncate">{p.name}</div>
+                    <div className="font-extrabold text-xs text-slate-900 flex items-center gap-1.5 min-w-0">
+                      <span className="truncate">{p.name}</span>
+                      {isTeamCaptain(p, team) && <CaptainBadge size="xs" />}
+                    </div>
                     <div className="text-[10px] font-mono font-bold text-brand-700">{p.id} • #{p.jersey}</div>
                     <div className="text-[11px] text-slate-500">{p.role}</div>
                   </div>
@@ -456,11 +459,7 @@ export function TeamDetailPage({
                         <div>
                           <div className="font-extrabold text-slate-900 group-hover:text-brand-700 flex items-center gap-1.5">
                             <span>{p.name}</span>
-                            {p.isCaptain && (
-                              <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-extrabold">
-                                CPT
-                              </span>
-                            )}
+                            {isTeamCaptain(p, team) && <CaptainBadge size="sm" />}
                           </div>
                           <div className="text-[11px] text-brand-700 font-mono font-bold">{p.id} • #{p.jersey}</div>
                         </div>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Search } from 'lucide-react';
 import type { Player, Team } from '../types';
-import { StatusPill, AppVerifiedBadge } from '../components/StatusPill';
+import { StatusPill, AppVerifiedBadge, CaptainBadge, isTeamCaptain } from '../components/StatusPill';
 
 export function PlayersPage({
   players,
@@ -124,7 +124,10 @@ export function PlayersPage({
                     className="w-11 h-11 rounded-2xl object-cover bg-slate-100 border border-slate-200 shrink-0"
                   />
                   <div className="min-w-0">
-                    <div className="font-extrabold text-sm text-slate-900 truncate">{p.name}</div>
+                    <div className="font-extrabold text-sm text-slate-900 flex items-center gap-1.5 min-w-0">
+                      <span className="truncate">{p.name}</span>
+                      {isTeamCaptain(p, team) && <CaptainBadge size="xs" />}
+                    </div>
                     <div className="text-[11px] font-bold text-brand-700 font-mono">{p.id}</div>
                     <div className="text-[11px] text-slate-500 truncate">
                       {team ? team.name : 'Unassigned'} • {p.role}
@@ -171,7 +174,10 @@ export function PlayersPage({
                           className="w-10 h-10 rounded-2xl object-cover bg-slate-100 border border-slate-200 shrink-0"
                         />
                         <div>
-                          <div className="font-extrabold text-slate-900 group-hover:text-brand-700">{p.name}</div>
+                          <div className="font-extrabold text-slate-900 group-hover:text-brand-700 flex items-center gap-1.5">
+                            <span>{p.name}</span>
+                            {isTeamCaptain(p, team) && <CaptainBadge size="sm" />}
+                          </div>
                           <div className="text-[11px] text-brand-700 font-mono font-bold">{p.id}</div>
                         </div>
                       </div>
