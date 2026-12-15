@@ -61,7 +61,9 @@ def init_db() -> Database[dict[str, Any]]:
     db.users.create_index([("email", ASCENDING)], unique=True)
     db.user_sessions.create_index([("token", ASCENDING)], unique=True)
 
-    _seed_initial_data(db)
+    if os.getenv("AUTO_SEED_DEMO_DATA", "false").lower() == "true":
+        _seed_initial_data(db)
+    _ensure_mobile_sync_defaults(db)
     seed_default_users(db, utc_now_iso())
     if db.system_settings.count_documents({"id": 1}) == 0:
         db.system_settings.insert_one({"id": 1, "googleMapsApiKey": os.getenv("GOOGLE_MAPS_API_KEY", "")})
@@ -317,26 +319,30 @@ def _seed_initial_data(db: Database[dict[str, Any]]) -> None:
     ]
     db.registration_links.insert_many(links_docs)
 
-    db.mobile_sync_config.insert_one({
-        "id": 1,
-        "appName": "Sportynix Main Mobile App",
-        "baseUrl": "https://api.sportynix.lk/v1",
-        "apiKey": "",
-        "webhookSecret": "spx_wh_vavuniya_2026",
-        "teamsEndpoint": "/district/vavuniya/teams",
-        "playersEndpoint": "/district/vavuniya/players",
-        "tournamentsEndpoint": "/district/vavuniya/tournaments",
-        "usersEndpoint": "/district/vavuniya/users",
-        "autoSyncEnabled": False,
-        "lastSyncedAt": None,
-    })
 
-    db.mobile_sync_logs.insert_one({
-        "id": "sync-init-1",
-        "direction": "pull",
-        "entityType": "all",
-        "recordsSynced": 0,
-        "status": "Ready",
-        "message": "Sportynix Main Mobile App connector initialized in MongoDB (sportynix). Configure your Base URL & API Key to start live syncing.",
-        "createdAt": utc_now_iso(),
-    })
+def _ensure_mobile_sync_defaults(db: Database[dict[str, Any]]) -> None:
+    if db.mobile_sync_config.count_documents({"id": 1}) == 0:
+        db.mobile_sync_config.insert_one({
+            "id": 1,
+            "appName": "Sportynix Main Mobile App",
+            "baseUrl": "https://api.sportynix.lk/v1",
+            "apiKey": "",
+            "webhookSecret": "spx_wh_vavuniya_2026",
+            "teamsEndpoint": "/district/vavuniya/teams",
+            "playersEndpoint": "/district/vavuniya/players",
+            "tournamentsEndpoint": "/district/vavuniya/tournaments",
+            "usersEndpoint": "/district/vavuniya/users",
+            "autoSyncEnabled": False,
+            "lastSyncedAt": None,
+        })
+
+    if db.mobile_sync_logs.count_documents({}) == 0:
+        db.mobile_sync_logs.insert_one({
+            "id": "sync-init-1",
+            "direction": "pull",
+            "entityType": "all",
+            "recordsSynced": 0,
+            "status": "Ready",
+            "message": "Sportynix Main Mobile App connector initialized in MongoDB (sportynix). Configure your Base URL & API Key to start live syncing.",
+            "createdAt": utc_now_iso(),
+        })
