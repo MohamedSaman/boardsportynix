@@ -6,16 +6,9 @@ import {
   Edit3,
   Trash2,
   Check,
-  Lock,
-  Database,
-  Smartphone,
-  Webhook,
-  Copy,
-  RefreshCw,
-  Save,
-  MapPin
+  Lock
 } from 'lucide-react';
-import type { BoardUser, MobileSyncConfig, MobileSyncLog, UserPermissions } from '../types';
+import type { BoardUser, UserPermissions } from '../types';
 import { api } from '../api/client';
 import { ModalShell } from '../components/Modals';
 import { StatusPill } from '../components/StatusPill';
@@ -81,15 +74,13 @@ const DEFAULT_ROLE_PRESETS: Record<string, UserPermissions> = {
 export function SettingsPage({
   currentUser,
   onUserUpdated,
-  onSynced,
   onToast
 }: {
   currentUser: BoardUser;
   onUserUpdated: (user: BoardUser) => void;
-  onSynced: () => Promise<void>;
+  onSynced?: () => Promise<void>;
   onToast: (msg: string, isError?: boolean) => void;
 }) {
-  const [tab, setTab] = useState<'users' | 'system'>('users');
   const [users, setUsers] = useState<BoardUser[]>([]);
   const [rolePresets, setRolePresets] = useState<Record<string, UserPermissions>>(DEFAULT_ROLE_PRESETS);
 
@@ -105,31 +96,16 @@ export function SettingsPage({
   const [perms, setPerms] = useState<UserPermissions>(DEFAULT_ROLE_PRESETS.Secretary);
   const [savingUser, setSavingUser] = useState(false);
 
-  // Mobile Sync & System state
-  const [syncConfig, setSyncConfig] = useState<MobileSyncConfig | null>(null);
-  const [syncLogs, setSyncLogs] = useState<MobileSyncLog[]>([]);
-  const [dbInfo, setDbInfo] = useState<{ mode: string; name: string; connected: boolean } | null>(null);
-  const [googleMapsApiKey, setGoogleMapsApiKey] = useState('');
-  const [savingSync, setSavingSync] = useState(false);
-  const [pulling, setPulling] = useState(false);
-
   const canManageUsers = Boolean(currentUser.permissions?.manageUsers);
-  const canManageSettings = Boolean(currentUser.permissions?.manageSettings);
 
   const loadData = async () => {
     try {
-      const [userList, presets, syncData, sysCfg] = await Promise.all([
+      const [userList, presets] = await Promise.all([
         api.getUsers(),
-        api.getRolePresets().catch(() => DEFAULT_ROLE_PRESETS),
-        api.getMobileSync(),
-        api.getSettingsConfig()
+        api.getRolePresets().catch(() => DEFAULT_ROLE_PRESETS)
       ]);
       setUsers(userList);
       setRolePresets(presets);
-      setSyncConfig(syncData.config);
-      setSyncLogs(syncData.logs);
-      setDbInfo(sysCfg.database);
-      setGoogleMapsApiKey(sysCfg.googleMapsApiKey || '');
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Failed to load settings', true);
     }
@@ -231,74 +207,22 @@ export function SettingsPage({
     }
   };
 
-  const handleSaveSystemSettings = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!syncConfig) return;
-    setSavingSync(true);
-    try {
-      await Promise.all([
-        api.saveMobileSyncConfig(syncConfig),
-        api.saveSettingsConfig({ googleMapsApiKey })
-      ]);
-      onToast('System & Sportynix Mobile Backend settings saved!');
-      await loadData();
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to save settings', true);
-    } finally {
-      setSavingSync(false);
-    }
-  };
-
-  const handlePullSync = async () => {
-    setPulling(true);
-    try {
-      const res = await api.pullMobileSync({ entityType: 'all' });
-      onToast(res.message || 'Mobile App verification sync complete!');
-      await loadData();
-      await onSynced();
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Sync failed', true);
-    } finally {
-      setPulling(false);
-    }
-  };
-
-  const webhookUrl = `${window.location.origin}/api/mobile-sync/webhook`;
-
   return (
     <div className="space-y-5">
-      {/* Header + Tabs */}
+      {/* Header */}
       <div className="bg-white rounded-[22px] p-5 sm:p-6 shadow-card border border-slate-200/60 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900">Board Settings & User Permissions</h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Manage Board officials (President, Secretary, Treasurer, Tester), granular edit permissions, and Mobile App sync.
+            Manage Board officials (President, Secretary, Treasurer, Tester) and granular edit permissions.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setTab('users')}
-            className={`h-10 px-4 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
-              tab === 'users' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" /> Users & Permissions ({users.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('system')}
-            className={`h-10 px-4 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
-              tab === 'system' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            <Smartphone className="w-3.5 h-3.5" /> Mobile API & System
-          </button>
-        </div>
+        <span className="h-10 px-4 rounded-full bg-slate-900 text-white text-xs font-bold inline-flex items-center gap-1.5 self-start md:self-center">
+          <Users className="w-3.5 h-3.5 text-brand-400" /> Users & Permissions ({users.length})
+        </span>
       </div>
 
-      {tab === 'users' ? (
-        <div className="space-y-4">
+      <div className="space-y-4">
           {!canManageUsers && (
             <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold flex items-center gap-2">
               <Lock className="w-4 h-4 shrink-0" />
@@ -418,151 +342,6 @@ export function SettingsPage({
             </div>
           </div>
         </div>
-      ) : (
-        <div className="space-y-5">
-          {!canManageSettings && (
-            <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold flex items-center gap-2">
-              <Lock className="w-4 h-4 shrink-0" />
-              <span>Read-only System view. Editing Mobile Backend & Maps keys requires System Settings permission.</span>
-            </div>
-          )}
-
-          {/* MongoDB Status Banner */}
-          <div className="bg-white rounded-[22px] p-5 shadow-card border border-slate-200/60 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                <Database className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="text-sm font-extrabold text-slate-900">
-                  Local MongoDB Database: <span className="text-brand-600">{dbInfo?.name || 'sportynix'}</span>
-                </div>
-                <div className="text-xs text-slate-500">
-                  Connected on 127.0.0.1:27017 • Mode: {dbInfo?.mode || 'mongodb'}
-                </div>
-              </div>
-            </div>
-            <StatusPill status={dbInfo?.connected ? 'Active' : 'Error'} />
-          </div>
-
-          {syncConfig && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              <form
-                onSubmit={handleSaveSystemSettings}
-                className="lg:col-span-7 bg-white rounded-[22px] p-5 sm:p-6 shadow-card border border-slate-200/60 space-y-4 text-xs"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
-                    <Smartphone className="w-4 h-4 text-brand-500" />
-                    <span>Django Mobile Backend & Maps Settings</span>
-                  </div>
-                  {canManageSettings && (
-                    <button
-                      type="button"
-                      disabled={pulling}
-                      onClick={handlePullSync}
-                      className="h-9 px-3.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white font-bold inline-flex items-center gap-1.5"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${pulling ? 'animate-spin' : ''}`} />
-                      <span>{pulling ? 'Syncing...' : 'Sync App Verifications'}</span>
-                    </button>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="font-bold text-slate-700 block mb-1">Django API Base URL</label>
-                    <input
-                      disabled={!canManageSettings}
-                      value={syncConfig.baseUrl}
-                      onChange={(e) => setSyncConfig({ ...syncConfig, baseUrl: e.target.value })}
-                      className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold disabled:bg-slate-50"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-bold text-slate-700 block mb-1">Django API Key / Bearer Token</label>
-                    <input
-                      disabled={!canManageSettings}
-                      value={syncConfig.apiKey}
-                      onChange={(e) => setSyncConfig({ ...syncConfig, apiKey: e.target.value })}
-                      placeholder="Paste mobile backend token..."
-                      className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold disabled:bg-slate-50"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="font-bold text-slate-700 block mb-1">Webhook Secret (x-sportynix-secret)</label>
-                    <input
-                      disabled={!canManageSettings}
-                      value={syncConfig.webhookSecret}
-                      onChange={(e) => setSyncConfig({ ...syncConfig, webhookSecret: e.target.value })}
-                      className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold disabled:bg-slate-50"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-bold text-slate-700 mb-1 flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5 text-brand-500" /> Google Maps JS API Key (Optional)
-                    </label>
-                    <input
-                      disabled={!canManageSettings}
-                      value={googleMapsApiKey}
-                      onChange={(e) => setGoogleMapsApiKey(e.target.value)}
-                      placeholder="AIzaSy... (leave blank for OpenStreetMap)"
-                      className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold disabled:bg-slate-50"
-                    />
-                  </div>
-                </div>
-
-                {canManageSettings && (
-                  <div className="flex justify-end pt-1">
-                    <button
-                      type="submit"
-                      disabled={savingSync}
-                      className="h-10 px-5 rounded-full bg-brand-500 hover:bg-brand-600 text-white font-bold inline-flex items-center gap-1.5"
-                    >
-                      <Save className="w-3.5 h-3.5" />
-                      <span>{savingSync ? 'Saving...' : 'Save System Settings'}</span>
-                    </button>
-                  </div>
-                )}
-              </form>
-
-              <div className="lg:col-span-5 bg-white rounded-[22px] p-5 sm:p-6 shadow-card border border-slate-200/60 space-y-4 text-xs">
-                <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
-                  <Webhook className="w-4 h-4 text-brand-500" />
-                  <span>Inbound Webhook & Sync Logs</span>
-                </div>
-                <div className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-100 border border-slate-200">
-                  <code className="text-[11px] font-bold text-slate-800 truncate flex-1">{webhookUrl}</code>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(webhookUrl);
-                      onToast('Webhook URL copied!');
-                    }}
-                    className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-700"
-                  >
-                    <Copy className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
-                  {syncLogs.map((log) => (
-                    <div key={log.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                      <div className="flex items-center justify-between font-bold text-slate-800">
-                        <span className="uppercase text-[10px]">{log.direction} • {log.entityType}</span>
-                        <StatusPill status={log.status} />
-                      </div>
-                      <div className="text-[11px] text-slate-500 mt-1">{log.message}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
 
       {/* Create / Edit User & Permissions Modal */}
       <ModalShell

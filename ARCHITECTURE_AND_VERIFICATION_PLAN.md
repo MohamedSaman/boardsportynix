@@ -333,4 +333,4 @@ flowchart TD
 4. **Phase 4 — Board Dashboard UI & End-to-End Verification (`frontend/`):**
    - Add `Unverified` / `Partial` / `App Verified` badges, filter pills, and **"Check App Verification"** / **"Sync KPIs"** actions.
    - Add District KPI cards, Top Sport Rate Player leaderboards, and Team/Tournament overview tables.
-   - Run E2E tests covering Board-First, App-First, phone format variations (`077...` vs `+94 77...`), legacy 9-digit vs 12-digit NICs, and webhook replay rejection.
+   - Run E2E tests covering Board-First, App-First, phone format variations (`077...` vs `+94 77...`), legacy 9-digit vs 12-digit NICs, and webhook replay rejection.http://team.webxkey.com/
