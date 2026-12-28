@@ -23,3 +23,7 @@ __pycache__/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Player registers contain personal data (NIC, phone, address)
+*.xlsx
+*.csv

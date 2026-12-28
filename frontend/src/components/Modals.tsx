@@ -222,6 +222,7 @@ export function AddPlayerModal({
     role: string;
     area: string;
     nic: string;
+    noNic: boolean;
     phone: string;
     email?: string;
     dob?: string;
@@ -235,6 +236,7 @@ export function AddPlayerModal({
   const [role, setRole] = useState('Batsman');
   const [area, setArea] = useState(team?.area || 'Vavuniya Town');
   const [nic, setNic] = useState('');
+  const [noNic, setNoNic] = useState(false);
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [dob, setDob] = useState('');
@@ -263,7 +265,8 @@ export function AddPlayerModal({
         jersey: Number(jersey) || 21,
         role,
         area: area || team.area,
-        nic: nic.trim().toUpperCase(),
+        nic: noNic ? '' : nic.trim().toUpperCase(),
+        noNic,
         phone,
         email,
         dob,
@@ -273,6 +276,7 @@ export function AddPlayerModal({
       });
       setName('');
       setNic('');
+      setNoNic(false);
       setPhone('');
       setEmail('');
       setDob('');
@@ -318,16 +322,21 @@ export function AddPlayerModal({
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="font-bold text-slate-700 block mb-1">NIC Number *</label>
+            <label className="font-bold text-slate-700 block mb-1">NIC Number {noNic ? '' : '*'}</label>
             <input
-              required
+              required={!noNic}
+              disabled={noNic}
               pattern="^(\d{9}[VvXx]|\d{12})$"
               title="Enter 9 digits + V/X (e.g. 981451234V) or 12 digits (e.g. 200112345678)"
-              value={nic}
+              value={noNic ? '' : nic}
               onChange={(e) => setNic(e.target.value)}
-              placeholder="e.g. 200112345678 or 981451234V"
-              className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold uppercase focus:outline-none focus:border-brand-500"
+              placeholder={noNic ? 'Uses Board ID' : 'e.g. 200112345678 or 981451234V'}
+              className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold uppercase disabled:bg-slate-100 focus:outline-none focus:border-brand-500"
             />
+            <label className="mt-1.5 flex items-center gap-2 font-semibold text-slate-600">
+              <input type="checkbox" checked={noNic} onChange={(e) => setNoNic(e.target.checked)} className="accent-brand-500" />
+              No NIC. The player will use a Board ID.
+            </label>
           </div>
           <div>
             <label className="font-bold text-slate-700 block mb-1">Phone Number *</label>
@@ -597,7 +606,7 @@ export function BulkImportPlayersModal({
   onClose: () => void;
   onSubmit: (
     teamId: string,
-    rows: Array<{ jersey?: number; name: string; nic: string; role?: string; phone?: string; email?: string }>
+    rows: Array<{ jersey?: number; name: string; nic: string; noNic?: boolean; role?: string; phone?: string; email?: string }>
   ) => Promise<{
     inserted: number;
     skippedCount: number;
@@ -614,15 +623,16 @@ export function BulkImportPlayersModal({
       .map((l) => l.trim())
       .filter(Boolean);
 
-    const parsed: Array<{ jersey?: number; name: string; nic: string; phone?: string; email?: string }> = [];
+    const parsed: Array<{ jersey?: number; name: string; nic: string; noNic?: boolean; phone?: string; email?: string }> = [];
     for (const line of lines) {
       if (/^(no\b|#|name\b)/i.test(line) && /nic/i.test(line)) continue;
-      // Match trailing or embedded Sri Lankan NIC (12 digits or 9 digits + V/X)
-      const nicMatch = line.match(/(\d{9}[VvXx]|\d{12})/);
+      // Sri Lankan NIC (12 digits or 9 digits + V/X), or the words NO NIC
+      const nicMatch = line.match(/(\d{9}[VvXx]|\d{12}|\bno[ -]?nic\b)/i);
       if (!nicMatch) continue;
-      const nic = nicMatch[1].toUpperCase();
+      const noNic = /^no/i.test(nicMatch[1]);
+      const nic = noNic ? '' : nicMatch[1].toUpperCase();
       const beforeNic = line.slice(0, nicMatch.index).replace(/[\t,;]+$/g, '').trim();
-      const afterNic = line.slice((nicMatch.index || 0) + nic.length).trim();
+      const afterNic = line.slice((nicMatch.index || 0) + nicMatch[1].length).trim();
 
       let jersey: number | undefined;
       let name = beforeNic;
@@ -640,6 +650,7 @@ export function BulkImportPlayersModal({
         ...(jersey ? { jersey } : {}),
         name,
         nic,
+        ...(noNic ? { noNic } : {}),
         ...(phoneMatch ? { phone: phoneMatch[1] } : {}),
         ...(emailMatch ? { email: emailMatch[1] } : {})
       });
@@ -653,7 +664,7 @@ export function BulkImportPlayersModal({
     e.preventDefault();
     if (!team) return;
     if (preview.length === 0) {
-      setErrorMsg('No valid rows detected. Include Name and Sri Lankan NIC on each line.');
+      setErrorMsg('No valid rows detected. Include a name and a NIC (or NO NIC) on each line.');
       return;
     }
     setErrorMsg(null);
@@ -685,7 +696,7 @@ export function BulkImportPlayersModal({
           <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-bold">{errorMsg}</div>
         )}
         <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 leading-relaxed">
-          Copy and paste rows directly from Excel or a table (e.g. <strong>No | Name | NIC No</strong>):
+          Copy and paste rows directly from Excel or a table (e.g. <strong>No | Name | NIC No | Phone | Email</strong>). Write <strong>NO NIC</strong> for players without one:
           <pre className="mt-1.5 font-mono text-[10px] text-slate-800 bg-white p-2 rounded-lg border border-slate-200 overflow-x-auto">
 {`1\tBalaiya Deepan\t198512803684
 2\tKamalendran Venusan\t931981781V`}

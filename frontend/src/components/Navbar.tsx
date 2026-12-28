@@ -9,7 +9,8 @@ import {
   Mail,
   PlusCircle,
   Settings,
-  LogOut
+  LogOut,
+  ShieldCheck
 } from 'lucide-react';
 import type { BoardUser, ViewKey } from '../types';
 import { SportynixLogo } from './StatusPill';
@@ -24,6 +25,7 @@ interface NavbarProps {
   pendingRequestsCount: number;
   openEnquiriesCount: number;
   activeLinksCount: number;
+  pendingVerificationsCount: number;
 }
 
 export function Navbar({
@@ -35,7 +37,8 @@ export function Navbar({
   onLogout,
   pendingRequestsCount,
   openEnquiriesCount,
-  activeLinksCount
+  activeLinksCount,
+  pendingVerificationsCount
 }: NavbarProps) {
   const perms = currentUser.permissions;
   const navItems: Array<{
@@ -49,6 +52,9 @@ export function Navbar({
     { id: 'teams', label: 'Teams', icon: Shield, match: ['teams', 'team-detail'] },
     { id: 'tournaments', label: 'Tournaments', icon: Trophy },
     { id: 'players', label: 'Players', icon: Users },
+    ...(perms.verifyPlayers
+      ? [{ id: 'verifications' as const, label: 'Verify', icon: ShieldCheck, badge: pendingVerificationsCount }]
+      : []),
     { id: 'links', label: 'Invite Links', icon: Link2, badge: activeLinksCount },
     { id: 'requests', label: 'Requests', icon: UserPlus, badge: pendingRequestsCount },
     { id: 'enquiries', label: 'Enquiries', icon: Mail, badge: openEnquiriesCount }
@@ -124,7 +130,7 @@ export function Navbar({
               className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-slate-900 hover:bg-brand-600 text-white text-xs font-bold shadow-sm transition-colors"
             >
               <Link2 className="w-3.5 h-3.5" />
-              <span className="hidden xl:inline">New Invite Link</span>
+              <span className="hidden 2xl:inline">New Invite Link</span>
             </button>
           )}
           {perms.editTournaments && (

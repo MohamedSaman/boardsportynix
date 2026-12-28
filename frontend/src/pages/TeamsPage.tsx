@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Search, Plus, MapPin, ArrowRight, ArrowLeft, UserPlus, User, Phone, Trophy, Link2, Upload, Camera, Ban, PauseCircle, CheckCircle2 } from 'lucide-react';
+import { Search, Plus, MapPin, ArrowRight, ArrowLeft, UserPlus, User, Phone, Trophy, Link2, Upload, Camera, Ban, PauseCircle, CheckCircle2, FileSpreadsheet, AlertTriangle } from 'lucide-react';
 import type { Team, Player, Tournament } from '../types';
 import { StatusPill, AppVerifiedBadge, CaptainBadge, isTeamCaptain } from '../components/StatusPill';
 
@@ -11,6 +11,7 @@ export function TeamsDirectoryPage({
   canManageLinks,
   onOpenTeam,
   onOpenRegisterTeam,
+  onOpenExcelImport,
   onCreateTeamFormLink
 }: {
   teams: Team[];
@@ -19,6 +20,7 @@ export function TeamsDirectoryPage({
   canManageLinks: boolean;
   onOpenTeam: (teamId: string) => void;
   onOpenRegisterTeam: () => void;
+  onOpenExcelImport?: () => void;
   onCreateTeamFormLink: () => void;
 }) {
   const [search, setSearch] = useState('');
@@ -55,6 +57,16 @@ export function TeamsDirectoryPage({
             >
               <Link2 className="w-3.5 h-3.5 text-brand-500" />
               <span>Team Register Link</span>
+            </button>
+          )}
+          {canEditTeams && onOpenExcelImport && (
+            <button
+              type="button"
+              onClick={onOpenExcelImport}
+              className="h-10 px-4 rounded-full border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center gap-1.5"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Import Excel (.xlsx)</span>
             </button>
           )}
           {canEditTeams && (
@@ -121,6 +133,12 @@ export function TeamsDirectoryPage({
                   <MapPin className="w-3.5 h-3.5 text-brand-500" />
                   <span>{team.area}</span>
                 </div>
+                {(team.flaggedPlayersCount ?? 0) > 0 && (
+                  <div className="mt-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-bold">
+                    <AlertTriangle className="w-3 h-3" />
+                    <span>{team.flaggedPlayersCount} review flag{team.flaggedPlayersCount === 1 ? '' : 's'}</span>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-2 gap-2 mt-4">
                   <div className="rounded-xl bg-slate-50 p-2.5 border border-slate-100">
@@ -290,6 +308,14 @@ export function TeamDetailPage({
               <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900">{team.name}</h1>
               <StatusPill status={team.status} />
               <AppVerifiedBadge verified={team.appVerified} statusLabel={team.verificationStatus} compact />
+              {team.mobileTeamId && (
+                <span
+                  title="Created when the captain was verified. Verified players join it automatically."
+                  className="inline-flex items-center px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-200 text-[10px] font-extrabold"
+                >
+                  Team in Sportynix app
+                </span>
+              )}
               <span className="text-xs font-bold text-slate-400">{team.code}</span>
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-slate-500 mt-1.5">
@@ -413,6 +439,9 @@ export function TeamDetailPage({
                   <img
                     src={p.avatarUrl || '/avatars/player-1.svg'}
                     alt={p.name}
+                    onError={(e) => {
+                      e.currentTarget.src = '/avatars/player-1.svg';
+                    }}
                     className="w-10 h-10 rounded-2xl object-cover bg-slate-100 border border-slate-200 shrink-0"
                   />
                   <div className="min-w-0">
@@ -454,6 +483,9 @@ export function TeamDetailPage({
                         <img
                           src={p.avatarUrl || '/avatars/player-1.svg'}
                           alt={p.name}
+                          onError={(e) => {
+                            e.currentTarget.src = '/avatars/player-1.svg';
+                          }}
                           className="w-10 h-10 rounded-2xl object-cover bg-slate-100 border border-slate-200 shrink-0"
                         />
                         <div>

@@ -1,8 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { X, ArrowRightLeft, Smartphone, RefreshCw, Printer, Camera } from 'lucide-react';
+import { X, ArrowRightLeft, Smartphone, RefreshCw, Printer, Camera, AlertTriangle, ExternalLink } from 'lucide-react';
 import type { Player, Team } from '../types';
+import { verificationMessage } from '../utils/verification';
 import { AppVerifiedBadge, CaptainBadge, SportynixLogo, StatusPill, isTeamCaptain } from './StatusPill';
+
+export type PlayerDetails = Pick<Player, 'name' | 'nic'> & Partial<Pick<Player, 'phone' | 'email' | 'dob'>>;
 
 interface PlayerDrawerProps {
   player: Player | null;
@@ -12,7 +15,9 @@ interface PlayerDrawerProps {
   onOpenTeam: (teamId: string) => void;
   onUpdateStatus: (playerId: string, status: string) => Promise<void>;
   onTransferTeam: (playerId: string, teamId: string | null) => Promise<void>;
-  onVerifyMobile: (playerId: string) => Promise<void>;
+  onVerifyMobile: (playerId: string, setAppId?: boolean) => Promise<void>;
+  onUpdateDetails: (playerId: string, details: PlayerDetails) => Promise<void>;
+  onDelete: (playerId: string) => Promise<void>;
   onUpdateAvatar?: (playerId: string, avatarUrl: string) => Promise<void>;
   onToggleCaptain?: (playerId: string, isCaptain: boolean) => Promise<void>;
 }
@@ -63,6 +68,150 @@ function PlayerQrSquare({ code }: { code: string }) {
   );
 }
 
+function EditDetails({
+  player,
+  onSave
+}: {
+  player: Player;
+  onSave: (playerId: string, details: PlayerDetails) => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [form, setForm] = useState({ name: '', nic: '', phone: '', email: '', dob: '' });
+
+  useEffect(() => {
+    if (open) {
+      setError(null);
+      setForm({
+        name: player.name,
+        nic: player.nicUpgrade?.nic || player.nic || '',
+        phone: player.phone || '',
+        email: player.email || '',
+        dob: player.dob || ''
+      });
+    }
+  }, [open, player]);
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="w-full h-9 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700"
+      >
+        Correct name, NIC, phone or email
+      </button>
+    );
+  }
+
+  const fields: Array<{ key: keyof typeof form; label: string; type?: string }> = [
+    { key: 'name', label: 'Full name' },
+    { key: 'nic', label: 'NIC (leave empty if none)' },
+    { key: 'phone', label: 'Phone number', type: 'tel' },
+    { key: 'email', label: 'Email', type: 'email' },
+    { key: 'dob', label: 'Date of birth', type: 'date' }
+  ];
+
+  return (
+    <form
+      className="p-4 rounded-2xl border border-slate-200 space-y-3 text-xs"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setSaving(true);
+        setError(null);
+        try {
+          await onSave(player.id, form);
+          setOpen(false);
+        } catch (err) {
+          setError(err instanceof Error ? err.message : 'Could not save the changes');
+        } finally {
+          setSaving(false);
+        }
+      }}
+    >
+      {error && <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-bold">{error}</div>}
+      {fields.map((f) => (
+        <label key={f.key} className="block font-bold text-slate-700">
+          {f.label}
+          <input
+            type={f.type || 'text'}
+            required={f.key === 'name'}
+            value={form[f.key]}
+            onChange={(e) => setForm((prev) => ({ ...prev, [f.key]: e.target.value }))}
+            className="mt-1 w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold"
+          />
+        </label>
+      ))}
+      {player.appVerified && (
+        <p className="font-semibold text-amber-800">
+          Changing the NIC, phone or email means this player must be approved again. Adding a first NIC keeps them verified.
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <button type="button" onClick={() => setOpen(false)} className="h-9 px-4 rounded-full border border-slate-200 font-bold text-slate-600">
+          Cancel
+        </button>
+        <button type="submit" disabled={saving} className="h-9 px-4 rounded-full bg-brand-500 hover:bg-brand-600 disabled:opacity-60 text-white font-bold">
+          {saving ? 'Saving...' : 'Save'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function DeletePlayer({ player, onDelete }: { player: Player; onDelete: (playerId: string) => Promise<void> }) {
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!confirming) {
+    return (
+      <button
+        type="button"
+        onClick={() => setConfirming(true)}
+        className="w-full h-9 rounded-xl border border-rose-200 hover:bg-rose-50 text-xs font-bold text-rose-700"
+      >
+        Delete player
+      </button>
+    );
+  }
+  return (
+    <div className="p-4 rounded-2xl border border-rose-200 bg-rose-50 space-y-3 text-xs">
+      <p className="font-bold text-rose-800">
+        Delete {player.name} ({player.id})? They will be removed from the board and their club.
+      </p>
+      {error && <p className="font-bold text-rose-700">{error}</p>}
+      <div className="flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => setConfirming(false)}
+          className="h-9 px-4 rounded-full border border-slate-200 bg-white font-bold text-slate-600"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          disabled={deleting}
+          onClick={async () => {
+            setDeleting(true);
+            setError(null);
+            try {
+              await onDelete(player.id);
+            } catch (err) {
+              setError(err instanceof Error ? err.message : 'Could not delete this player');
+              setDeleting(false);
+            }
+          }}
+          className="h-9 px-4 rounded-full bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white font-bold"
+        >
+          {deleting ? 'Deleting...' : 'Delete'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function PlayerDrawer({
   player,
   teams,
@@ -72,6 +221,8 @@ export function PlayerDrawer({
   onUpdateStatus,
   onTransferTeam,
   onVerifyMobile,
+  onUpdateDetails,
+  onDelete,
   onUpdateAvatar,
   onToggleCaptain
 }: PlayerDrawerProps) {
@@ -88,7 +239,7 @@ export function PlayerDrawer({
     const w = window.open('', '_blank', 'width=720,height=640');
     if (!w) return;
     const absAvatar = avatarSrc.startsWith('/') ? `${window.location.origin}${avatarSrc}` : avatarSrc;
-    const verifiedText = player.appVerified ? 'APP VERIFIED' : 'PENDING APP LOGIN';
+    const verifiedText = (player.verificationStatus || 'Unverified').toUpperCase();
     const clubLabel = team ? team.name : 'Free Agent';
     w.document.write(`<!doctype html>
 <html>
@@ -206,18 +357,23 @@ export function PlayerDrawer({
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !player || !onUpdateAvatar) return;
-    const reader = new FileReader();
-    reader.onload = async () => {
-      if (typeof reader.result === 'string') {
-        setSavingPhoto(true);
-        try {
-          await onUpdateAvatar(player.id, reader.result);
-        } finally {
-          setSavingPhoto(false);
-        }
+    // Shrunk to ID-card size first, so it is quick to load here and in the player's app
+    const image = new Image();
+    image.onload = async () => {
+      const scale = Math.min(1, 600 / Math.max(image.width, image.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(image.width * scale);
+      canvas.height = Math.round(image.height * scale);
+      canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(image.src);
+      setSavingPhoto(true);
+      try {
+        await onUpdateAvatar(player.id, canvas.toDataURL('image/jpeg', 0.85));
+      } finally {
+        setSavingPhoto(false);
       }
     };
-    reader.readAsDataURL(file);
+    image.src = URL.createObjectURL(file);
   };
 
   return (
@@ -279,6 +435,9 @@ export function PlayerDrawer({
                     <img
                       src={avatarSrc}
                       alt={player.name}
+                      onError={(e) => {
+                        e.currentTarget.src = '/avatars/player-1.svg';
+                      }}
                       className="w-[70px] h-[86px] rounded-lg object-cover border-2 border-brand-600 bg-slate-900 shadow-sm"
                     />
                     <span className="px-2 py-0.5 rounded-full bg-slate-900 text-white font-extrabold text-[8.5px] tracking-wide">
@@ -319,7 +478,7 @@ export function PlayerDrawer({
                             player.appVerified ? 'text-emerald-700' : 'text-amber-700'
                           }`}
                         >
-                          {player.appVerified ? 'APP VERIFIED' : 'PENDING APP'}
+                          {(player.verificationStatus || 'Unverified').toUpperCase()}
                         </div>
                       </div>
                     </div>
@@ -395,12 +554,11 @@ export function PlayerDrawer({
                     />
                     <div>
                       <div className="text-xs font-extrabold text-slate-900">
-                        {player.appVerified ? 'Verified on Sportynix Mobile App' : 'Unverified — Mobile App Login Needed'}
+                        {player.appVerified ? 'Verified' : player.verificationStatus || 'Unverified'}
                       </div>
                       <div className="text-[11px] text-slate-500 font-medium">
-                        {player.appVerified
-                          ? `Linked ID: ${player.mobileUserId || 'Synced'} • Sport Rate: ${player.sportRate || 0}`
-                          : 'Player must install Sportynix App and log in using this same Email & Phone.'}
+                        {verificationMessage(player)}
+                        {!player.appVerified && !player.nic && ` In the app, this player enters Board ID ${player.id}.`}
                       </div>
                     </div>
                   </div>
@@ -410,7 +568,7 @@ export function PlayerDrawer({
                     </span>
                   )}
                 </div>
-                {canEditPlayers && (
+                {canEditPlayers && (!player.appVerified || player.nicUpgrade) && (
                   <button
                     type="button"
                     disabled={checkingMobile}
@@ -425,10 +583,35 @@ export function PlayerDrawer({
                     className="w-full h-9 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${checkingMobile ? 'animate-spin' : ''}`} />
-                    <span>{checkingMobile ? 'Checking Django Mobile API...' : 'Verify with Sportynix Mobile Backend'}</span>
+                    <span>{checkingMobile ? 'Checking...' : 'Check Sportynix app now'}</span>
                   </button>
                 )}
+                {canEditPlayers &&
+                  ['id_mismatch', 'wrong_id_type'].includes(player.verificationReason || '') && (
+                    <button
+                      type="button"
+                      disabled={checkingMobile}
+                      onClick={async () => {
+                        const id = player.nic || player.id;
+                        if (!window.confirm(`Replace the ID this player saved in the app with ${id}? Players cannot change it themselves.`)) return;
+                        setCheckingMobile(true);
+                        try {
+                          await onVerifyMobile(player.id, true);
+                        } finally {
+                          setCheckingMobile(false);
+                        }
+                      }}
+                      className="w-full h-9 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-60 text-slate-800 text-xs font-bold"
+                    >
+                      Correct the ID in the player's app
+                    </button>
+                  )}
               </div>
+
+              {canEditPlayers && <EditDetails key={player.id} player={player} onSave={onUpdateDetails} />}
+              {canEditPlayers && !player.appVerified && (
+                <DeletePlayer key={`delete-${player.id}`} player={player} onDelete={onDelete} />
+              )}
 
               {/* Status Toggle & Transfer (Hidden for read-only accounts) */}
               {canEditPlayers && (
@@ -538,6 +721,26 @@ export function PlayerDrawer({
                 </div>
               </div>
 
+              {/* Data Quality Flags Banner (from Excel Import Audit) */}
+              {player.dataQualityFlags && player.dataQualityFlags.length > 0 && (
+                <div className="p-3.5 rounded-2xl border border-amber-200 bg-amber-50/70 space-y-1.5">
+                  <div className="text-xs font-extrabold text-amber-900 flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    <span>Import Audit Notes &amp; Quality Flags</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {player.dataQualityFlags.map((flag) => (
+                      <span
+                        key={flag}
+                        className="px-2 py-0.5 rounded-full bg-white border border-amber-200 text-[10px] font-bold text-amber-800"
+                      >
+                        {flag.replace(/_/g, ' ')}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Playing Style & Contact Verification */}
               <div className="rounded-2xl border border-slate-100 p-4 space-y-2 text-xs">
                 <div className="flex justify-between">
@@ -546,12 +749,32 @@ export function PlayerDrawer({
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-400 font-medium">NIC Number</span>
-                  <strong className="text-slate-900 font-mono">{player.nic || 'Pending'}</strong>
+                  <strong className="text-slate-900 font-mono">
+                    {player.nic || (player.hasNic === false ? 'No NIC, uses Board ID' : 'Pending')}
+                  </strong>
                 </div>
+                {player.nicNormalized && player.nicNormalized !== player.nic && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-400 font-medium">NIC (12-Digit)</span>
+                    <strong className="text-slate-700 font-mono">{player.nicNormalized}</strong>
+                  </div>
+                )}
                 {player.phone && (
                   <div className="flex justify-between">
                     <span className="text-slate-400 font-medium">Phone</span>
                     <strong className="text-slate-800">{player.phone}</strong>
+                  </div>
+                )}
+                {player.phoneAlt && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-400 font-medium">Alt Phone</span>
+                    <strong className="text-slate-800">{player.phoneAlt}</strong>
+                  </div>
+                )}
+                {player.whatsapp && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-400 font-medium">WhatsApp</span>
+                    <strong className="text-slate-800">{player.whatsapp}</strong>
                   </div>
                 )}
                 {player.email && (
@@ -563,7 +786,10 @@ export function PlayerDrawer({
                 {player.dob && (
                   <div className="flex justify-between">
                     <span className="text-slate-400 font-medium">Date of Birth</span>
-                    <strong className="text-slate-800">{player.dob}</strong>
+                    <strong className="text-slate-800">
+                      {player.dob}
+                      {player.dobStatus === 'recovered_from_nic' ? ' (from NIC)' : ''}
+                    </strong>
                   </div>
                 )}
                 {player.address && (
@@ -586,6 +812,46 @@ export function PlayerDrawer({
                   <span className="text-slate-400 font-medium">Bowling Style</span>
                   <strong className="text-slate-800">{player.bowling}</strong>
                 </div>
+                {player.isWicketKeeper && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-400 font-medium">Wicket Keeper</span>
+                    <strong className="text-emerald-700">Yes</strong>
+                  </div>
+                )}
+                {player.hasPreviousClub && (
+                  <div className="pt-1 border-t border-slate-100 space-y-1.5">
+                    <div className="flex justify-between">
+                      <span className="text-slate-400 font-medium">Previous Club</span>
+                      <strong className="text-slate-800">{player.previousClub || 'Declared'}</strong>
+                    </div>
+                    {player.releaseDate && (
+                      <div className="flex justify-between">
+                        <span className="text-slate-400 font-medium">Release Date</span>
+                        <strong className="text-slate-800">{player.releaseDate}</strong>
+                      </div>
+                    )}
+                    <div className="flex justify-between">
+                      <span className="text-slate-400 font-medium">Release Letter</span>
+                      <strong className={player.hasReleaseLetter ? 'text-emerald-700' : 'text-rose-600'}>
+                        {player.hasReleaseLetter ? 'Yes (Confirmed)' : 'Missing'}
+                      </strong>
+                    </div>
+                  </div>
+                )}
+                {player.photoDriveUrl && (
+                  <div className="pt-1 border-t border-slate-100 flex justify-between items-center">
+                    <span className="text-slate-400 font-medium">Original Photo</span>
+                    <a
+                      href={player.photoDriveUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-brand-600 font-bold inline-flex items-center gap-1 hover:underline"
+                    >
+                      <span>Google Drive</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+                )}
               </div>
 
               {/* Club Transfer History */}

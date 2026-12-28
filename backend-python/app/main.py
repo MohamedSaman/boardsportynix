@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
+import hmac
+import logging
 import os
 import re
 import secrets
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from fastapi import BackgroundTasks, Body, FastAPI, Header, HTTPException, Query, Request
+from fastapi import BackgroundTasks, Body, FastAPI, File, Header, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -20,23 +23,26 @@ from .auth import (
     get_session_user,
     hash_password,
     require_permission,
+    require_user,
     resolve_permissions,
     sanitize_user,
     verify_password,
 )
+from . import verification
 from .db import MONGODB_DB_NAME, get_db, init_db
+from .excel_importer import commit_excel_import, parse_and_clean_excel
 from .helpers import (
     create_auto_member_link,
     enrich_link,
     make_short_code,
     next_team_code_and_rank,
     normalize_and_validate_nic,
+    normalize_club_name,
     normalize_email,
+    normalize_nic_sl,
     normalize_phone_sl,
-    notify_django_pending_registration,
     now_utc,
     parse_iso_datetime,
-    query_django_verify_lookup,
     recalculate_team_verification,
     strip_id,
     to_iso_z,
@@ -48,10 +54,28 @@ ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 FRONTEND_DIST = ROOT_DIR / "frontend" / "dist"
 
 
+logger = logging.getLogger(__name__)
+
+
+async def _verification_loop(every_minutes: int) -> None:
+    while True:
+        try:
+            await asyncio.to_thread(verification.run_scheduled_check, get_db(), every_minutes)
+        except Exception as exc:  # The next round retries
+            logger.warning("Scheduled verification check failed: %s", exc)
+        await asyncio.sleep(60)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
+    every_minutes = int(os.getenv("VERIFICATION_CHECK_MINUTES", "15"))
+    task = asyncio.create_task(_verification_loop(every_minutes)) if every_minutes > 0 else None
     yield
+    if task:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
 
 
 app = FastAPI(title="Sportynix Vavuniya Cricket Board API", lifespan=lifespan)
@@ -91,8 +115,9 @@ def health_check() -> dict[str, Any]:
 
 
 @app.get("/api/settings/config")
-def get_settings_config() -> dict[str, Any]:
+def get_settings_config(x_board_token: str | None = Header(default=None)) -> dict[str, Any]:
     db = get_db()
+    require_user(db, x_board_token)
     sys_cfg = db.system_settings.find_one({"id": 1}, {"_id": 0}) or {}
     return {
         "database": {"mode": "mongodb", "name": MONGODB_DB_NAME, "connected": True},
@@ -119,7 +144,7 @@ def update_settings_config(
         updates["googleMapsApiKey"] = str(payload.get("googleMapsApiKey") or "").strip()
     if updates:
         db.system_settings.update_one({"id": 1}, {"$set": updates}, upsert=True)
-    return {"saved": True, **get_settings_config()}
+    return {"saved": True, **get_settings_config(x_board_token)}
 
 
 # ---------------------------------------------------------------------------
@@ -270,14 +295,16 @@ def delete_board_user(
 # Teams
 # ---------------------------------------------------------------------------
 @app.get("/api/teams")
-def list_teams() -> list[dict[str, Any]]:
+def list_teams(x_board_token: str | None = Header(default=None)) -> list[dict[str, Any]]:
     db = get_db()
+    require_user(db, x_board_token)
     return list(db.teams.find({}, {"_id": 0}).sort("rank", 1))
 
 
 @app.get("/api/teams/{team_id}")
-def get_team(team_id: str) -> dict[str, Any]:
+def get_team(team_id: str, x_board_token: str | None = Header(default=None)) -> dict[str, Any]:
     db = get_db()
+    require_user(db, x_board_token)
     team = db.teams.find_one({"id": team_id}, {"_id": 0})
     if not team:
         raise HTTPException(status_code=404, detail="Team not found.")
@@ -286,7 +313,6 @@ def get_team(team_id: str) -> dict[str, Any]:
 
 @app.post("/api/teams", status_code=201)
 def create_team(
-    background_tasks: BackgroundTasks,
     payload: dict[str, Any] = Body(...),
     x_board_token: str | None = Header(default=None),
 ) -> dict[str, Any]:
@@ -310,12 +336,16 @@ def create_team(
         payload.get("mapY"),
     )
     team_id = f"team-{secrets.token_hex(4)}"
+    canon_name, norm_name = normalize_club_name(name)
     team_doc: dict[str, Any] = {
         "id": team_id,
-        "name": name,
+        "name": canon_name,
+        "normalizedName": norm_name,
+        "aliases": [],
         "code": str(payload.get("code") or code),
-        "shortCode": str(payload.get("shortCode") or make_short_code(name)),
+        "shortCode": str(payload.get("shortCode") or make_short_code(canon_name)),
         "accent": str(payload.get("accent") or default_accent),
+        "district": "Vavuniya",
         "area": area,
         "ground": ground,
         "lat": coords["lat"],
@@ -345,7 +375,6 @@ def create_team(
     db.teams.insert_one(team_doc)
     member_link = create_auto_member_link(db, team_id, name)
     res = strip_id(team_doc) or {}
-    background_tasks.add_task(notify_django_pending_registration, db, "team", res)
     res["memberInviteLink"] = member_link
     return res
 
@@ -400,6 +429,7 @@ def update_team(
 @app.post("/api/teams/{team_id}/bulk-players", status_code=201)
 def bulk_import_team_players(
     team_id: str,
+    background_tasks: BackgroundTasks,
     payload: dict[str, Any] = Body(...),
     x_board_token: str | None = Header(default=None),
 ) -> dict[str, Any]:
@@ -423,29 +453,22 @@ def bulk_import_team_players(
             continue
         name = str(row.get("name") or "").strip()
         raw_nic = str(row.get("nic") or "").strip()
-        if not name or not raw_nic:
-            skipped.append({"row": idx, "name": name, "reason": "Missing name or NIC"})
+        if not name:
+            skipped.append({"row": idx, "name": name, "reason": "Missing name"})
             continue
         try:
-            nic = normalize_and_validate_nic(raw_nic)
+            nic, nic12, nic_status = _read_player_id(db, row, name)
         except HTTPException as exc:
             skipped.append({"row": idx, "name": name, "nic": raw_nic, "reason": str(exc.detail)})
-            continue
-
-        dup = db.players.find_one({"nic": nic}, {"_id": 0})
-        if dup:
-            dup_team = db.teams.find_one({"id": dup.get("teamId")}, {"_id": 0, "name": 1}) if dup.get("teamId") else None
-            where = dup_team["name"] if dup_team else "another club"
-            skipped.append({"row": idx, "name": name, "nic": nic, "reason": f"Duplicate NIC ({dup['name']} — already in {where})"})
             continue
 
         raw_email = str(row.get("email") or "").strip()
         raw_phone = str(row.get("phone") or "").strip()
         player_id = _next_vav_player_id(db)
-    is_captain = bool(payload.get("isCaptain", False))
-    if is_captain and team_id:
-        db.players.update_many({"teamId": team_id}, {"$set": {"isCaptain": False}})
-        db.teams.update_one({"id": team_id}, {"$set": {"captain": name}})
+        is_captain = bool(row.get("isCaptain", False))
+        if is_captain and team_id:
+            db.players.update_many({"teamId": team_id}, {"$set": {"isCaptain": False}})
+            db.teams.update_one({"id": team_id}, {"$set": {"captain": name, "captainPlayerId": player_id}})
         jersey_val = row.get("jersey")
         jersey = int(jersey_val) if str(jersey_val or "").isdigit() else idx
         player_doc: dict[str, Any] = {
@@ -456,7 +479,10 @@ def bulk_import_team_players(
             "status": "Active - Playing",
             "jersey": jersey,
             "area": str(row.get("area") or team_area),
+            "hasNic": bool(nic12),
             "nic": nic,
+            "nicNormalized": nic12,
+            "nicStatus": nic_status,
             "avatarUrl": str(row.get("avatarUrl") or _default_player_avatar(player_id)),
             "phone": raw_phone,
             "phoneNormalized": normalize_phone_sl(raw_phone),
@@ -476,7 +502,8 @@ def bulk_import_team_players(
             "verificationStatus": "Unverified",
             "mobileUserId": None,
             "verifiedAt": None,
-            "isCaptain": bool(row.get("isCaptain", idx == 1)),
+            "isCaptain": is_captain,
+            "dataQualityFlags": [],
             "history": [{"period": f"{datetime.now().year}–Present", "club": team["name"], "status": "Active"}],
             "source": "bulk-import",
             "externalId": None,
@@ -486,12 +513,123 @@ def bulk_import_team_players(
         created.append(strip_id(player_doc) or {})
 
     recalculate_team_verification(db, team_id)
+    if created:
+        background_tasks.add_task(verification.check_quietly, db, [p["id"] for p in created])
     return {
         "inserted": len(created),
         "skippedCount": len(skipped),
         "skipped": skipped,
         "players": created,
     }
+
+
+# ---------------------------------------------------------------------------
+# Excel (.xlsx) Multi-Club Bulk Import & Review Queue
+# ---------------------------------------------------------------------------
+@app.post("/api/imports/excel/preview")
+async def preview_excel_import(
+    file: UploadFile = File(...),
+    x_board_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Upload an .xlsx workbook and preview cleaned clubs, players, auto-fixes, and review flags."""
+    db = get_db()
+    require_permission(db, x_board_token, "editTeams")
+    fname = file.filename or "upload.xlsx"
+    if not fname.lower().endswith(".xlsx"):
+        raise HTTPException(status_code=400, detail="Please upload a valid .xlsx Excel file.")
+    content = await file.read()
+    try:
+        parsed = parse_and_clean_excel(content, file_name=fname)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Could not parse Excel file: {exc}") from exc
+
+    return {
+        "fileName": parsed["fileName"],
+        "totalRows": parsed["totalRows"],
+        "teamsCount": parsed["teamsCount"],
+        "cleanPlayersCount": parsed["cleanPlayersCount"],
+        "duplicatesArchivedCount": parsed["duplicatesArchivedCount"],
+        "openIssuesCount": parsed["openIssuesCount"],
+        "autoFixes": parsed["autoFixes"],
+        "issueBreakdown": parsed["issueBreakdown"],
+        "teamsPreview": parsed["teams"][:25],
+        "issuesPreview": [i for i in parsed["issues"] if i["status"] == "open"][:40],
+    }
+
+
+@app.post("/api/imports/excel/commit", status_code=201)
+async def commit_excel_import_endpoint(
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    x_board_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Clean, deduplicate, and upsert all teams & players from an .xlsx file into MongoDB."""
+    db = get_db()
+    user = require_permission(db, x_board_token, "editTeams")
+    fname = file.filename or "upload.xlsx"
+    if not fname.lower().endswith(".xlsx"):
+        raise HTTPException(status_code=400, detail="Please upload a valid .xlsx Excel file.")
+    content = await file.read()
+    try:
+        parsed = parse_and_clean_excel(content, file_name=fname)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Could not parse Excel file: {exc}") from exc
+
+    batch = commit_excel_import(db, parsed, uploaded_by=str(user.get("fullName") or user.get("email") or "Board Admin"))
+    background_tasks.add_task(verification.check_quietly, db)
+    return batch
+
+
+@app.get("/api/imports/batches")
+def list_import_batches(x_board_token: str | None = Header(default=None)) -> list[dict[str, Any]]:
+    db = get_db()
+    require_permission(db, x_board_token, "editPlayers")
+    return list(db.import_batches.find({}, {"_id": 0}).sort("createdAt", -1).limit(20))
+
+
+@app.get("/api/imports/issues")
+def list_import_issues(
+    status: str | None = Query(default="open"),
+    issueType: str | None = Query(default=None),
+    teamId: str | None = Query(default=None),
+    limit: int = Query(default=200, le=1000),
+    x_board_token: str | None = Header(default=None),
+) -> list[dict[str, Any]]:
+    db = get_db()
+    require_user(db, x_board_token)
+    query: dict[str, Any] = {}
+    if status and status != "all":
+        query["status"] = status
+    if issueType and issueType != "all":
+        query["issueType"] = issueType
+    if teamId:
+        query["teamId"] = teamId
+    return list(db.import_review_queue.find(query, {"_id": 0}).sort("excelRow", 1).limit(limit))
+
+
+@app.patch("/api/imports/issues/{issue_id}")
+def update_import_issue(
+    issue_id: str,
+    payload: dict[str, Any] = Body(...),
+    x_board_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    db = get_db()
+    require_permission(db, x_board_token, "editPlayers")
+    existing = db.import_review_queue.find_one({"id": issue_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Import review issue not found.")
+    next_status = str(payload.get("status") or "resolved")
+    if next_status not in ("open", "resolved", "ignored"):
+        raise HTTPException(status_code=400, detail="Invalid issue status.")
+    db.import_review_queue.update_one({"id": issue_id}, {"$set": {"status": next_status}})
+    if next_status in ("resolved", "ignored") and existing.get("playerId") and existing.get("issueType"):
+        db.players.update_one(
+            {"id": existing["playerId"]},
+            {"$pull": {"dataQualityFlags": existing["issueType"]}},
+        )
+        if existing.get("teamId"):
+            recalculate_team_verification(db, existing["teamId"])
+    return db.import_review_queue.find_one({"id": issue_id}, {"_id": 0}) or existing
 
 
 # ---------------------------------------------------------------------------
@@ -502,8 +640,10 @@ def list_players(
     teamId: str | None = Query(default=None),
     status: str | None = Query(default=None),
     search: str | None = Query(default=None),
+    x_board_token: str | None = Header(default=None),
 ) -> list[dict[str, Any]]:
     db = get_db()
+    require_user(db, x_board_token)
     query: dict[str, Any] = {}
     if teamId:
         query["teamId"] = teamId
@@ -521,36 +661,11 @@ def list_players(
     return list(db.players.find(query, {"_id": 0}).sort("id", 1))
 
 
-def _apply_app_verification(
-    db: Any,
-    player_doc: dict[str, Any],
-    data: dict[str, Any],
-) -> dict[str, Any]:
-    """Mark a player verified via Sportynix Mobile App and sync initial Sport Rate & stats."""
-    updates: dict[str, Any] = {
-        "appVerified": True,
-        "verificationStatus": "App Verified",
-        "mobileUserId": str(data.get("mobileUserId") or player_doc.get("mobileUserId") or f"mob-{player_doc['id']}"),
-        "verifiedAt": str(data.get("verifiedAt") or player_doc.get("verifiedAt") or to_iso_z(now_utc())),
-        "verifiedByFields": ["email", "phone"],
-    }
-    if data.get("sportRate") is not None:
-        updates["sportRate"] = float(data["sportRate"])
-    for stat_key in ("matches", "runs", "wickets"):
-        if data.get(stat_key) is not None:
-            updates[stat_key] = int(data[stat_key])
-    if data.get("sr") is not None:
-        updates["sr"] = float(data["sr"])
-
-    db.players.update_one({"id": player_doc["id"]}, {"$set": updates})
-    recalculate_team_verification(db, player_doc.get("teamId"))
-    return db.players.find_one({"id": player_doc["id"]}, {"_id": 0}) or player_doc
-
-
 def _next_vav_player_id(db: Any) -> str:
     while True:
         pid = f"VAV-{secrets.randbelow(9000) + 1000}"
-        if not db.players.find_one({"id": pid}):
+        # A deleted player may still use their old Board ID in the app: never hand it out again
+        if not db.players.find_one({"id": pid}) and not db.deleted_players.find_one({"id": pid}):
             return pid
 
 
@@ -558,6 +673,28 @@ def _default_player_avatar(player_id: str) -> str:
     digits = "".join(ch for ch in player_id if ch.isdigit())
     num = int(digits[-2:]) if digits else secrets.randbelow(8)
     return f"/avatars/player-{(num % 8) + 1}.svg"
+
+
+def _read_player_id(
+    db: Any, payload: dict[str, Any], name: str, public: bool = False,
+) -> tuple[str, str | None, str]:
+    """Return (nic, nicNormalized, nicStatus). A player without a NIC must say so with noNic."""
+    raw_nic = str(payload.get("nic") or "").strip()
+    if payload.get("noNic") and not raw_nic:
+        phone = normalize_phone_sl(str(payload.get("phone") or ""))
+        dup = db.players.find_one(
+            {"phoneNormalized": phone, "name": re.compile(f"^{re.escape(name)}$", re.IGNORECASE)}, {"_id": 0},
+        ) if phone else None
+        nic, nic12, status = "", None, "missing"
+    else:
+        nic = normalize_and_validate_nic(raw_nic)
+        _disp, nic12, status = normalize_nic_sl(nic)
+        dup = db.players.find_one({"$or": [{"nic": nic}, {"nicNormalized": nic12}]}, {"_id": 0})
+    if dup:
+        # The public form must not reveal who a NIC belongs to
+        owner = "" if public else f" ({dup['name']}, {dup['id']})"
+        raise HTTPException(status_code=409, detail=f"This player is already registered with the board{owner}.")
+    return nic, nic12, status
 
 
 @app.post("/api/players", status_code=201)
@@ -572,13 +709,7 @@ def create_player(
     if not name:
         raise HTTPException(status_code=400, detail="Player full name is required.")
 
-    nic = normalize_and_validate_nic(str(payload.get("nic") or ""))
-    dup = db.players.find_one({"nic": nic}, {"_id": 0})
-    if dup:
-        raise HTTPException(
-            status_code=409,
-            detail=f"NIC {nic} is already registered under another Sportynix player ({dup['name']}).",
-        )
+    nic, nic12, nic_status = _read_player_id(db, payload, name)
 
     raw_email = str(payload.get("email") or "").strip()
     raw_phone = str(payload.get("phone") or "").strip()
@@ -606,7 +737,10 @@ def create_player(
         "status": str(payload.get("status") or "Active - Playing"),
         "jersey": int(payload.get("jersey") or 18),
         "area": str(payload.get("area") or "Vavuniya Town"),
+        "hasNic": bool(nic12),
         "nic": nic,
+        "nicNormalized": nic12,
+        "nicStatus": nic_status,
         "avatarUrl": str(payload.get("avatarUrl") or _default_player_avatar(player_id)),
         "phone": raw_phone,
         "phoneNormalized": phone_norm,
@@ -636,63 +770,100 @@ def create_player(
     db.players.insert_one(player_doc)
     recalculate_team_verification(db, team_id)
     res = strip_id(player_doc) or {}
-    background_tasks.add_task(notify_django_pending_registration, db, "player", res)
+    background_tasks.add_task(verification.check_quietly, db, [player_id])
     return res
 
 
 @app.post("/api/players/{player_id}/verify-mobile")
-def verify_player_with_mobile(
+def check_player_in_app(
     player_id: str,
+    setAppId: bool = False,
     x_board_token: str | None = Header(default=None),
 ) -> dict[str, Any]:
-    """Query configured Django Mobile Backend using player's email + phone to verify account."""
+    """Look one player up in the Sportynix app. A match goes to the approval queue.
+
+    setAppId first replaces the ID the player saved in the app with the board's.
+    """
     db = get_db()
     require_permission(db, x_board_token, "editPlayers")
-    player = db.players.find_one({"id": player_id}, {"_id": 0})
-    if not player:
+    found = db.players.find_one({"id": player_id}, {"_id": 0})
+    if not found:
         raise HTTPException(status_code=404, detail="Player not found.")
-
-    email = str(player.get("email") or "").strip()
-    phone = str(player.get("phone") or "").strip()
-    if not email or not phone:
-        raise HTTPException(
-            status_code=400,
-            detail="Both Email and Phone number are required on this player profile to verify with Sportynix Mobile App.",
-        )
-
-    lookup = query_django_verify_lookup(db, email, phone)
-    if lookup.get("verified"):
-        updated = _apply_app_verification(db, player, lookup)
-        db.mobile_sync_logs.insert_one({
-            "id": f"sync-{secrets.token_hex(4)}",
-            "direction": "pull",
-            "entityType": "verify_player",
-            "recordsSynced": 1,
-            "status": "Success",
-            "message": f"Verified {player['name']} ({email}) via Django Mobile API.",
-            "createdAt": to_iso_z(now_utc()),
-        })
-        return {
-            "verified": True,
-            "configured": True,
-            "player": updated,
-            "message": f"{player['name']} verified via Sportynix Mobile App!",
-        }
-
+    try:
+        if setAppId:
+            verification.set_app_identity(db, found)
+        verification.check_players(db, [player_id], recheck_rejected=True)
+    except verification.SyncError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    player = db.players.find_one({"id": player_id}, {"_id": 0}) or {}
+    reason = player.get("verificationReason")
     return {
-        "verified": False,
-        "configured": bool(lookup.get("configured", False)),
+        "matched": reason == "matched",
         "player": player,
-        "message": str(
-            lookup.get("message")
-            or f"{player['name']} has not logged into the Sportynix Mobile App with {email} & {phone} yet."
-        ),
+        "message": verification.REASON_MESSAGES.get(reason, "This player is already verified."),
     }
+
+
+# ---------------------------------------------------------------------------
+# Verification approval queue
+# ---------------------------------------------------------------------------
+@app.get("/api/verifications")
+def list_verifications(
+    status: str = Query(default="Pending", pattern="^(Pending|Approved|Rejected)$"),
+    x_board_token: str | None = Header(default=None),
+) -> list[dict[str, Any]]:
+    db = get_db()
+    require_permission(db, x_board_token, "verifyPlayers")
+    return verification.list_requests(db, status)
+
+
+@app.post("/api/verifications/check")
+def check_all_verifications(x_board_token: str | None = Header(default=None)) -> dict[str, Any]:
+    db = get_db()
+    require_permission(db, x_board_token, "verifyPlayers")
+    try:
+        return verification.check_players(db)
+    except verification.SyncError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/api/verifications/{request_id}/approve")
+def approve_verification(
+    request_id: str,
+    background_tasks: BackgroundTasks,
+    payload: dict[str, Any] = Body(...),
+    x_board_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    db = get_db()
+    actor = require_permission(db, x_board_token, "verifyPlayers")
+    player = verification.approve_request(db, request_id, str(payload.get("fingerprint") or ""), actor)
+    background_tasks.add_task(verification.sync_app_quietly, db, [player["id"]])
+    background_tasks.add_task(_refresh_stats_quietly, db, [player["id"]])
+    return player
+
+
+@app.post("/api/verifications/{request_id}/reject")
+def reject_verification(
+    request_id: str,
+    payload: dict[str, Any] = Body(...),
+    x_board_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    db = get_db()
+    actor = require_permission(db, x_board_token, "verifyPlayers")
+    return verification.reject_request(db, request_id, str(payload.get("reason") or "").strip()[:500], actor)
+
+
+def _refresh_stats_quietly(db: Any, player_ids: list[str]) -> None:
+    try:
+        verification.refresh_stats(db, player_ids)
+    except verification.SyncError as exc:
+        logger.warning("Stats refresh failed: %s", exc)
 
 
 @app.patch("/api/players/{player_id}")
 def update_player(
     player_id: str,
+    background_tasks: BackgroundTasks,
     payload: dict[str, Any] = Body(...),
     x_board_token: str | None = Header(default=None),
 ) -> dict[str, Any]:
@@ -704,20 +875,28 @@ def update_player(
 
     old_team_id = existing.get("teamId")
     updates: dict[str, Any] = {}
-    for field in ("status", "role", "jersey", "area", "phone", "email", "dob", "address", "emergencyContact", "batting", "bowling", "avatarUrl"):
+    for field in ("status", "role", "jersey", "area", "phone", "whatsapp", "email", "dob", "address", "emergencyContact", "batting", "bowling", "avatarUrl"):
         if field in payload and payload[field] is not None:
             updates[field] = payload[field]
+
+    if "nic" in payload and payload["nic"] is not None:
+        disp_nic, nic12, nic_status = normalize_nic_sl(str(payload["nic"]))
+        if nic12:
+            dup = db.players.find_one({"nicNormalized": nic12, "id": {"$ne": player_id}}, {"_id": 0})
+            if dup:
+                raise HTTPException(status_code=409, detail=f"NIC {disp_nic} is already assigned to {dup['name']}.")
+        updates["nic"] = disp_nic
+        updates["nicNormalized"] = nic12
+        updates["nicStatus"] = nic_status
+        updates["hasNic"] = bool(disp_nic)
 
     if "email" in updates:
         updates["emailNormalized"] = normalize_email(str(updates["email"]))
     if "phone" in updates:
         updates["phoneNormalized"] = normalize_phone_sl(str(updates["phone"]))
-    if ("emailNormalized" in updates and updates["emailNormalized"] != existing.get("emailNormalized")) or (
-        "phoneNormalized" in updates and updates["phoneNormalized"] != existing.get("phoneNormalized")
-    ):
-        updates["appVerified"] = False
-        updates["verificationStatus"] = "Unverified"
-        updates["verifiedAt"] = None
+    if "name" in payload and str(payload["name"] or "").strip():
+        updates["name"] = str(payload["name"]).strip()
+    updates = verification.apply_identity_change(db, existing, updates)
 
     if "teamId" in payload and payload["teamId"] != old_team_id:
         new_team_id = payload["teamId"]
@@ -752,16 +931,47 @@ def update_player(
         db.players.update_one({"id": player_id}, {"$set": updates})
         recalculate_team_verification(db, old_team_id)
         recalculate_team_verification(db, updates.get("teamId", old_team_id))
+        if existing.get("appVerified"):
+            if {"teamId", "isCaptain"} & updates.keys():
+                # A verified captain or a transferred player changes who is in the club's app team
+                verification.queue_app_team(db, updates.get("teamId", old_team_id))
+            background_tasks.add_task(verification.sync_app_quietly, db, [player_id])  # Their ID card changed too
+        if {"phoneNormalized", "emailNormalized", "nicNormalized", "nicUpgrade"} & updates.keys():
+            background_tasks.add_task(verification.check_quietly, db, [player_id])
     return db.players.find_one({"id": player_id}, {"_id": 0}) or existing
+
+
+@app.delete("/api/players/{player_id}")
+def delete_player(player_id: str, x_board_token: str | None = Header(default=None)) -> dict[str, Any]:
+    """Delete a player who is not verified yet. The record is kept in deleted_players."""
+    db = get_db()
+    actor = require_permission(db, x_board_token, "editPlayers")
+    not_verified = {"id": player_id, "appVerified": {"$ne": True}}
+    player = db.players.find_one(not_verified, {"_id": 0})
+    if not player:
+        if db.players.find_one({"id": player_id}):
+            raise HTTPException(status_code=409, detail="A verified player cannot be deleted. Set them to Inactive instead.")
+        raise HTTPException(status_code=404, detail="Player not found.")
+    db.deleted_players.insert_one(
+        {**player, "deletedAt": to_iso_z(now_utc()), "deletedBy": actor.get("fullName"), "deletedById": actor.get("id")}
+    )
+    if not db.players.delete_one(not_verified).deleted_count:
+        db.deleted_players.delete_one({"id": player_id})
+        raise HTTPException(status_code=409, detail="This player was just changed. Reload and try again.")
+    db.verification_requests.delete_many({"playerId": player_id})
+    db.teams.update_many({"captainPlayerId": player_id}, {"$set": {"captainPlayerId": None}})
+    recalculate_team_verification(db, player.get("teamId"))
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------------------
 # Tournaments
 # ---------------------------------------------------------------------------
 @app.get("/api/tournaments")
-def list_tournaments() -> list[dict[str, Any]]:
+def list_tournaments(x_board_token: str | None = Header(default=None)) -> list[dict[str, Any]]:
     db = get_db()
-    return list(db.tournaments.find({}, {"_id": 0}).sort("id", -1))
+    require_user(db, x_board_token)
+    return list(db.tournaments.find({}, {"_id": 0}).sort("createdAt", -1))
 
 
 @app.post("/api/tournaments", status_code=201)
@@ -808,6 +1018,51 @@ def create_tournament(
     return strip_id(doc) or {}
 
 
+@app.post("/api/tournaments/sync")
+def sync_tournaments(x_board_token: str | None = Header(default=None)) -> list[dict[str, Any]]:
+    """Read the clubs' tournaments from the Sportynix app again, then list everything."""
+    db = get_db()
+    require_user(db, x_board_token)
+    try:
+        verification.sync_tournaments(db)
+    except verification.SyncError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return list(db.tournaments.find({}, {"_id": 0}).sort("createdAt", -1))
+
+
+def _decide_tournament(tournament_id: str, approve: bool, payload: dict[str, Any], token: str | None) -> dict[str, Any]:
+    db = get_db()
+    actor = require_permission(db, token, "editTournaments")
+    try:
+        return verification.decide_tournament(db, tournament_id, approve, str(payload.get("note") or ""), actor)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except verification.SyncError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/api/tournaments/{tournament_id}/approve")
+def approve_tournament(
+    tournament_id: str,
+    payload: dict[str, Any] = Body(default={}),
+    x_board_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Approve a club's tournament: it goes live in the app and the board's players are told."""
+    return _decide_tournament(tournament_id, True, payload, x_board_token)
+
+
+@app.post("/api/tournaments/{tournament_id}/reject")
+def reject_tournament(
+    tournament_id: str,
+    payload: dict[str, Any] = Body(default={}),
+    x_board_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Reject a club's tournament. The reason is sent to the captain."""
+    return _decide_tournament(tournament_id, False, payload, x_board_token)
+
+
 @app.patch("/api/tournaments/{tournament_id}")
 def update_tournament(
     tournament_id: str,
@@ -819,6 +1074,8 @@ def update_tournament(
     existing = db.tournaments.find_one({"id": tournament_id}, {"_id": 0})
     if not existing:
         raise HTTPException(status_code=404, detail="Tournament not found.")
+    if existing.get("source") == "app":
+        raise HTTPException(status_code=400, detail="This tournament is run in the Sportynix app and follows it.")
 
     allowed = {"status", "progress", "stage", "champion", "participatingIds", "venue", "dates"}
     updates = {k: v for k, v in payload.items() if k in allowed}
@@ -831,8 +1088,9 @@ def update_tournament(
 # Registration Requests
 # ---------------------------------------------------------------------------
 @app.get("/api/requests")
-def list_requests() -> list[dict[str, Any]]:
+def list_requests(x_board_token: str | None = Header(default=None)) -> list[dict[str, Any]]:
     db = get_db()
+    require_user(db, x_board_token)
     return list(db.team_requests.find({"status": "Pending"}, {"_id": 0}).sort("createdAt", -1))
 
 
@@ -916,8 +1174,9 @@ def reject_request(
 # Timed Registration Links & Public Forms
 # ---------------------------------------------------------------------------
 @app.get("/api/links")
-def list_links() -> list[dict[str, Any]]:
+def list_links(x_board_token: str | None = Header(default=None)) -> list[dict[str, Any]]:
     db = get_db()
+    require_user(db, x_board_token)
     docs = db.registration_links.find({"type": {"$in": ["team", "member"]}}, {"_id": 0}).sort("createdAt", -1)
     return [enrich_link(doc) for doc in docs]
 
@@ -1018,8 +1277,9 @@ def get_public_link(token: str) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="Registration link not found or unsupported.")
 
     link = enrich_link(link_raw)
-    team = db.teams.find_one({"id": link["teamId"]}, {"_id": 0}) if link.get("teamId") else None
-    teams = list(db.teams.find({}, {"_id": 0}).sort("name", 1))
+    public_fields = {"_id": 0, "id": 1, "name": 1, "code": 1, "shortCode": 1, "accent": 1, "area": 1, "ground": 1}
+    team = db.teams.find_one({"id": link["teamId"]}, public_fields) if link.get("teamId") else None
+    teams = [] if team else list(db.teams.find({}, public_fields).sort("name", 1))
     return {"link": link, "team": team, "teams": teams}
 
 
@@ -1087,7 +1347,6 @@ def submit_public_link(
             "createdAt": to_iso_z(now_utc()),
         }
         db.teams.insert_one(team_doc)
-        background_tasks.add_task(notify_django_pending_registration, db, "team", strip_id(team_doc) or {})
         db.team_requests.insert_one({
             "id": f"req-{secrets.token_hex(3)}",
             "teamName": team_name,
@@ -1120,13 +1379,7 @@ def submit_public_link(
     if not player_name:
         raise HTTPException(status_code=400, detail="Player full name is required.")
 
-    nic = normalize_and_validate_nic(str(payload.get("nic") or ""))
-    dup = db.players.find_one({"nic": nic}, {"_id": 0})
-    if dup:
-        raise HTTPException(
-            status_code=409,
-            detail=f"NIC {nic} is already registered to {dup['name']} ({dup['id']}).",
-        )
+    nic, nic12, nic_status = _read_player_id(db, payload, player_name, public=True)
 
     raw_email = str(payload.get("email") or "").strip()
     raw_phone = str(payload.get("phone") or "").strip()
@@ -1194,7 +1447,7 @@ def submit_public_link(
             "date": datetime.now().strftime("%b %d, %Y"),
             "mapX": coords["mapX"],
             "mapY": coords["mapY"],
-            "notes": f"New club created inline during player registration by {player_name} (NIC: {nic}).",
+            "notes": f"New club created inline during player registration by {player_name} ({nic or 'no NIC'}).",
             "squad": [{"name": player_name, "role": str(payload.get("role") or "All-Rounder"), "jersey": int(payload.get("jersey") or 7)}],
             "linkId": link["id"],
             "status": "Pending",
@@ -1212,11 +1465,6 @@ def submit_public_link(
         target_team_name = target_team["name"]
 
     player_id = _next_vav_player_id(db)
-    is_captain = bool(payload.get("isCaptain", False))
-    if is_captain and team_id:
-        db.players.update_many({"teamId": team_id}, {"$set": {"isCaptain": False}})
-        db.teams.update_one({"id": team_id}, {"$set": {"captain": name}})
-
     player_doc = {
         "id": player_id,
         "teamId": target_team_id,
@@ -1225,7 +1473,10 @@ def submit_public_link(
         "status": "Active - Playing",
         "jersey": int(payload.get("jersey") or 18),
         "area": str(payload.get("area") or "Vavuniya Town"),
+        "hasNic": bool(nic12),
         "nic": nic,
+        "nicNormalized": nic12,
+        "nicStatus": nic_status,
         "avatarUrl": str(payload.get("avatarUrl") or _default_player_avatar(player_id)),
         "phone": raw_phone,
         "phoneNormalized": phone_norm,
@@ -1254,14 +1505,12 @@ def submit_public_link(
     db.players.insert_one(player_doc)
     recalculate_team_verification(db, target_team_id)
     db.registration_links.update_one({"id": link["id"]}, {"$inc": {"usedCount": 1}})
-    background_tasks.add_task(notify_django_pending_registration, db, "player", strip_id(player_doc) or {})
-    if created_team:
-        background_tasks.add_task(notify_django_pending_registration, db, "team", strip_id(created_team) or {})
+    background_tasks.add_task(verification.check_quietly, db, [player_id])
 
+    app_id = "your NIC" if nic else f"your Board ID {player_id}"
     msg = (
-        f"Welcome {player_name} ({player_id})! Your club {target_team_name} and your NIC profile are now registered with Sportynix Vavuniya Board."
-        if is_creating_team
-        else f"Welcome {player_name} ({player_id})! You are now registered under {target_team_name} with NIC {nic}."
+        f"Welcome {player_name}! You are registered under {target_team_name}. Your Board ID is {player_id}. "
+        f"In the Sportynix app, verify the same phone number and enter {app_id}."
     )
     return {
         "type": "member",
@@ -1276,8 +1525,9 @@ def submit_public_link(
 # Enquiries
 # ---------------------------------------------------------------------------
 @app.get("/api/enquiries")
-def list_enquiries() -> list[dict[str, Any]]:
+def list_enquiries(x_board_token: str | None = Header(default=None)) -> list[dict[str, Any]]:
     db = get_db()
+    require_user(db, x_board_token)
     return list(db.enquiries.find({}, {"_id": 0}).sort("createdAt", -1))
 
 
@@ -1330,12 +1580,19 @@ def update_enquiry(
 # ---------------------------------------------------------------------------
 # Mobile App Sync
 # ---------------------------------------------------------------------------
-@app.get("/api/mobile-sync/config")
-def get_mobile_sync_config() -> dict[str, Any]:
-    db = get_db()
+def _public_sync_config(db: Any) -> dict[str, Any]:
+    """The connection settings without the secrets themselves."""
     cfg = db.mobile_sync_config.find_one({"id": 1}, {"_id": 0, "id": 0}) or {}
+    secrets_set = {f"has{k[0].upper()}{k[1:]}": bool(cfg.pop(k, "")) for k in ("apiKey", "webhookSecret")}
+    return {**cfg, **secrets_set, "configured": verification.is_configured(db)}
+
+
+@app.get("/api/mobile-sync/config")
+def get_mobile_sync_config(x_board_token: str | None = Header(default=None)) -> dict[str, Any]:
+    db = get_db()
+    require_permission(db, x_board_token, "manageSettings")
     logs = list(db.mobile_sync_logs.find({}, {"_id": 0}).sort("createdAt", -1).limit(20))
-    return {"config": cfg, "logs": logs}
+    return {"config": _public_sync_config(db), "logs": logs}
 
 
 @app.put("/api/mobile-sync/config")
@@ -1345,91 +1602,53 @@ def save_mobile_sync_config(
 ) -> dict[str, Any]:
     db = get_db()
     require_permission(db, x_board_token, "manageSettings")
-    allowed = {
-        "appName", "baseUrl", "apiKey", "webhookSecret",
-        "teamsEndpoint", "playersEndpoint", "tournamentsEndpoint",
-        "usersEndpoint", "autoSyncEnabled",
-    }
-    updates = {k: v for k, v in payload.items() if k in allowed}
+    allowed = {"appName", "baseUrl", "apiKey", "webhookSecret"}
+    updates = {k: str(v).strip() for k, v in payload.items() if k in allowed and v}
     if updates:
         db.mobile_sync_config.update_one({"id": 1}, {"$set": updates}, upsert=True)
-    return {"saved": True, "config": db.mobile_sync_config.find_one({"id": 1}, {"_id": 0, "id": 0})}
+    return {"saved": True, "config": _public_sync_config(db)}
 
 
 @app.post("/api/mobile-sync/pull")
-def pull_mobile_sync(
-    payload: dict[str, Any] = Body(default={}),
-    x_board_token: str | None = Header(default=None),
-) -> dict[str, Any]:
+def pull_mobile_sync(x_board_token: str | None = Header(default=None)) -> dict[str, Any]:
+    """Check every unverified player now and refresh the stats of linked ones."""
     db = get_db()
     require_permission(db, x_board_token, "manageSettings")
+    try:
+        summary = verification.check_players(db)
+        stats_updated = verification.refresh_stats(db)
+    except verification.SyncError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     now_iso = to_iso_z(now_utc())
-    entity_type = str(payload.get("entityType") or "all")
-    cfg = db.mobile_sync_config.find_one({"id": 1}, {"_id": 0}) or {}
-    verified_now = 0
-    checked_count = 0
-
-    if cfg.get("apiKey") and cfg.get("baseUrl"):
-        for p in db.players.find({"appVerified": False}, {"_id": 0}).limit(50):
-            if not p.get("email") or not p.get("phone"):
-                continue
-            checked_count += 1
-            lookup = query_django_verify_lookup(db, str(p["email"]), str(p["phone"]))
-            if lookup.get("verified"):
-                _apply_app_verification(db, p, lookup)
-                verified_now += 1
-        msg = f"Checked {checked_count} unverified player(s) with Django Mobile API; verified {verified_now} account(s)."
-    else:
-        msg = "MongoDB sportynix ready. Set Django Base URL & API Key in Mobile Sync config to pull live app verifications."
-
+    message = f"Checked {summary['checked']} player(s). {summary['pending']} waiting for approval."
     db.mobile_sync_config.update_one({"id": 1}, {"$set": {"lastSyncedAt": now_iso}}, upsert=True)
-    log_doc = {
+    db.mobile_sync_logs.insert_one({
         "id": f"sync-{secrets.token_hex(4)}",
         "direction": "pull",
-        "entityType": entity_type,
-        "recordsSynced": verified_now,
+        "entityType": "all",
+        "recordsSynced": summary["checked"],
         "status": "Synced",
-        "message": msg,
+        "message": message,
         "createdAt": now_iso,
-    }
-    db.mobile_sync_logs.insert_one(log_doc)
-    return {
-        "ok": True,
-        "success": True,
-        "mode": "django" if cfg.get("apiKey") else "mongodb-local",
-        "synced": {"playersVerified": verified_now, "checked": checked_count},
-        "message": msg,
-        "log": strip_id(log_doc),
-    }
+    })
+    return {"success": True, **summary, "statsUpdated": stats_updated, "message": message}
 
 
-def _find_player_for_mobile_event(db: Any, rec: dict[str, Any]) -> dict[str, Any] | None:
-    """Strict match by mobileUserId or normalized (email + phone)."""
-    mob_id = rec.get("mobileUserId")
-    if mob_id:
-        found = db.players.find_one({"mobileUserId": str(mob_id)}, {"_id": 0})
-        if found:
-            return found
-
-    email_norm = normalize_email(str(rec.get("email") or ""))
-    phone_norm = normalize_phone_sl(str(rec.get("phone") or ""))
-    if email_norm and phone_norm:
-        return db.players.find_one(
-            {"emailNormalized": email_norm, "phoneNormalized": phone_norm},
-            {"_id": 0},
-        )
-    return None
+def _find_linked_player(db: Any, rec: dict[str, Any]) -> dict[str, Any] | None:
+    mobile_id = str(rec.get("mobileUserId") or "")
+    return db.players.find_one({"mobileUserId": mobile_id, "appVerified": True}, {"_id": 0}) if mobile_id else None
 
 
 @app.post("/api/mobile-sync/webhook")
 def webhook_mobile_sync(
+    background_tasks: BackgroundTasks,
     payload: dict[str, Any] = Body(...),
     x_sportynix_secret: str | None = Header(default=None),
 ) -> dict[str, Any]:
     db = get_db()
     cfg = db.mobile_sync_config.find_one({"id": 1}, {"_id": 0}) or {}
     expected = cfg.get("webhookSecret")
-    if expected and x_sportynix_secret != expected:
+    if not expected or not hmac.compare_digest((x_sportynix_secret or "").encode(), str(expected).encode()):
         raise HTTPException(status_code=401, detail="Invalid x-sportynix-secret header.")
 
     entity_type = str(payload.get("entityType") or "").lower()
@@ -1443,12 +1662,14 @@ def webhook_mobile_sync(
             continue
         ext_id = str(rec.get("id") or secrets.token_hex(4))
         if entity_type in ("verify_player", "player_verified"):
-            target = _find_player_for_mobile_event(db, rec)
-            if target:
-                _apply_app_verification(db, target, rec)
+            # Only a hint to look now: the match and admin approval still decide
+            phone = normalize_phone_sl(str(rec.get("phone") or ""))
+            ids = [p["id"] for p in db.players.find({"phoneNormalized": phone}, {"id": 1})] if phone else []
+            if ids:
+                background_tasks.add_task(verification.check_quietly, db, ids)
                 synced += 1
         elif entity_type == "player_stats":
-            target = _find_player_for_mobile_event(db, rec)
+            target = _find_linked_player(db, rec)
             if target:
                 stat_updates: dict[str, Any] = {}
                 if rec.get("sportRate") is not None:
@@ -1469,12 +1690,11 @@ def webhook_mobile_sync(
             elif rec.get("mobileTeamId"):
                 team_query = {"mobileTeamId": str(rec["mobileTeamId"])}
             if team_query:
-                team_updates: dict[str, Any] = {"appVerified": True, "verificationStatus": "App Verified"}
+                team_updates: dict[str, Any] = {}
                 for k, cast in (("mobileTeamId", str), ("teamSportRating", float), ("winRate", int), ("tournamentsCount", int)):
                     if rec.get(k) is not None:
                         team_updates[k] = cast(rec[k])
-                res = db.teams.update_one(team_query, {"$set": team_updates})
-                if res.matched_count > 0:
+                if team_updates and db.teams.update_one(team_query, {"$set": team_updates}).matched_count:
                     synced += 1
         elif entity_type == "teams":
             name = str(rec.get("name") or "Mobile Club").strip()
@@ -1575,8 +1795,8 @@ if (FRONTEND_DIST / "assets").exists():
 def serve_spa(full_path: str) -> Any:
     if full_path.startswith("api/"):
         raise HTTPException(status_code=404, detail="API endpoint not found.")
-    candidate = FRONTEND_DIST / full_path
-    if full_path and candidate.is_file():
+    candidate = (FRONTEND_DIST / full_path).resolve()
+    if full_path and candidate.is_relative_to(FRONTEND_DIST.resolve()) and candidate.is_file():
         return FileResponse(str(candidate))
     index_file = FRONTEND_DIST / "index.html"
     if index_file.exists():

@@ -95,6 +95,14 @@ export function AppVerifiedBadge({
       </span>
     );
   }
+  if (label === 'Pending Approval') {
+    return (
+      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-50 text-sky-700 border border-sky-200 whitespace-nowrap">
+        <Smartphone className="w-3 h-3 text-sky-600" />
+        Pending Approval
+      </span>
+    );
+  }
   if (label === 'Partially Verified') {
     return (
       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap">
@@ -106,7 +114,7 @@ export function AppVerifiedBadge({
   return (
     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap">
       <ShieldAlert className="w-3 h-3 text-rose-600" />
-      {compact ? 'Unverified' : 'Unverified • App Login Required'}
+      {label === 'Rejected' ? 'Rejected' : compact ? 'Unverified' : 'Unverified • App Login Required'}
     </span>
   );
 }

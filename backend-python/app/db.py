@@ -11,8 +11,15 @@ from dotenv import load_dotenv
 from pymongo import ASCENDING, MongoClient
 from pymongo.database import Database
 
+from . import verification
 from .auth import seed_default_users
-from .helpers import normalize_email, normalize_phone_sl, recalculate_team_verification
+from .helpers import (
+    normalize_club_name,
+    normalize_email,
+    normalize_nic_sl,
+    normalize_phone_sl,
+    recalculate_team_verification,
+)
 from .locations import resolve_vavuniya_coords
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -46,17 +53,48 @@ def init_db() -> Database[dict[str, Any]]:
     db.client.admin.command("ping")
 
     db.teams.create_index([("id", ASCENDING)], unique=True)
+    db.teams.create_index(
+        [("normalizedName", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"normalizedName": {"$type": "string", "$gt": ""}},
+    )
+    db.teams.create_index(
+        [("mobileTeamId", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"mobileTeamId": {"$type": "string"}},
+    )
     db.players.create_index([("id", ASCENDING)], unique=True)
-    db.players.create_index([("teamId", ASCENDING)])
+    db.players.create_index([("teamId", ASCENDING), ("status", ASCENDING)])
     db.players.create_index([("nic", ASCENDING)])
+    db.players.create_index(
+        [("nicNormalized", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"nicNormalized": {"$type": "string", "$gt": ""}},
+    )
     db.players.create_index([("emailNormalized", ASCENDING), ("phoneNormalized", ASCENDING)])
-    db.players.create_index([("mobileUserId", ASCENDING)])
+    db.players.create_index([("phoneNormalized", ASCENDING)])
+    db.players.create_index([("dataQualityFlags", ASCENDING)])
+    # Replace legacy non-unique mobileUserId index with partial unique index if needed
+    existing_player_indexes = db.players.index_information()
+    if "mobileUserId_1" in existing_player_indexes and not existing_player_indexes["mobileUserId_1"].get("unique"):
+        db.players.drop_index("mobileUserId_1")
+    db.players.create_index(
+        [("mobileUserId", ASCENDING)],
+        unique=True,
+        partialFilterExpression={"mobileUserId": {"$type": "string"}},
+    )
     db.tournaments.create_index([("id", ASCENDING)], unique=True)
     db.registration_links.create_index([("id", ASCENDING)], unique=True)
     db.registration_links.create_index([("token", ASCENDING)], unique=True)
     db.team_requests.create_index([("id", ASCENDING)], unique=True)
     db.enquiries.create_index([("id", ASCENDING)], unique=True)
     db.mobile_sync_logs.create_index([("id", ASCENDING)], unique=True)
+    verification.ensure_indexes(db)
+    db.import_batches.create_index([("id", ASCENDING)], unique=True)
+    db.import_batches.create_index([("createdAt", ASCENDING)])
+    db.import_review_queue.create_index([("id", ASCENDING)], unique=True)
+    db.import_review_queue.create_index([("batchId", ASCENDING), ("issueType", ASCENDING)])
+    db.import_review_queue.create_index([("status", ASCENDING), ("teamId", ASCENDING)])
     db.users.create_index([("id", ASCENDING)], unique=True)
     db.users.create_index([("email", ASCENDING)], unique=True)
     db.user_sessions.create_index([("token", ASCENDING)], unique=True)
@@ -68,6 +106,7 @@ def init_db() -> Database[dict[str, Any]]:
     if db.system_settings.count_documents({"id": 1}) == 0:
         db.system_settings.insert_one({"id": 1, "googleMapsApiKey": os.getenv("GOOGLE_MAPS_API_KEY", "")})
     _backfill_vavuniya_coords(db)
+    verification.require_review_of_old_verifications(db)
     _backfill_verification_fields(db)
     return db
 
@@ -84,16 +123,17 @@ def _backfill_verification_fields(db: Database[dict[str, Any]]) -> None:
 
         updates: dict[str, Any] = {}
         email = str(player.get("email") or "").strip()
-        if not email:
-            slug = "".join(ch for ch in str(player.get("name", "player")).lower() if ch.isalnum())[:14]
-            email = f"{slug}.{pid.lower()}@sportynix.lk"
-            updates["email"] = email
         email_norm = normalize_email(email)
         phone_norm = normalize_phone_sl(str(player.get("phone") or ""))
         if player.get("emailNormalized") != email_norm:
             updates["emailNormalized"] = email_norm
         if player.get("phoneNormalized") != phone_norm:
             updates["phoneNormalized"] = phone_norm
+        if "nicNormalized" not in player:
+            _disp, nic12, nic_status = normalize_nic_sl(str(player.get("nic") or ""))
+            updates["nicNormalized"] = nic12
+            if "nicStatus" not in player:
+                updates["nicStatus"] = nic_status
         if not player.get("avatarUrl"):
             updates["avatarUrl"] = f"/avatars/player-{(idx % 8) + 1}.svg"
         if "appVerified" not in player:
@@ -106,12 +146,22 @@ def _backfill_verification_fields(db: Database[dict[str, Any]]) -> None:
             updates["verifiedAt"] = None
         if "sportRate" not in player:
             updates["sportRate"] = 0.0
+        if "dataQualityFlags" not in player:
+            updates["dataQualityFlags"] = []
         if updates:
             db.players.update_one({"id": pid}, {"$set": updates})
 
     for idx, team in enumerate(db.teams.find({})):
+        team_updates: dict[str, Any] = {}
         if not team.get("coverUrl"):
-            db.teams.update_one({"id": team["id"]}, {"$set": {"coverUrl": f"/grounds/ground-{(idx % 3) + 1}.svg"}})
+            team_updates["coverUrl"] = f"/grounds/ground-{(idx % 3) + 1}.svg"
+        if not team.get("normalizedName") and team.get("name"):
+            _canon, norm_name = normalize_club_name(str(team["name"]))
+            team_updates["normalizedName"] = norm_name
+        if not team.get("district"):
+            team_updates["district"] = "Vavuniya"
+        if team_updates:
+            db.teams.update_one({"id": team["id"]}, {"$set": team_updates})
         recalculate_team_verification(db, team["id"])
 
 
@@ -325,16 +375,14 @@ def _ensure_mobile_sync_defaults(db: Database[dict[str, Any]]) -> None:
         db.mobile_sync_config.insert_one({
             "id": 1,
             "appName": "Sportynix Main Mobile App",
-            "baseUrl": "https://api.sportynix.lk/v1",
+            "baseUrl": "",
             "apiKey": "",
-            "webhookSecret": "spx_wh_vavuniya_2026",
-            "teamsEndpoint": "/district/vavuniya/teams",
-            "playersEndpoint": "/district/vavuniya/players",
-            "tournamentsEndpoint": "/district/vavuniya/tournaments",
-            "usersEndpoint": "/district/vavuniya/users",
-            "autoSyncEnabled": False,
+            "webhookSecret": "",
             "lastSyncedAt": None,
         })
+
+    # This secret was published in the source code, so it protects nothing
+    db.mobile_sync_config.update_one({"webhookSecret": "spx_wh_vavuniya_2026"}, {"$set": {"webhookSecret": ""}})
 
     if db.mobile_sync_logs.count_documents({}) == 0:
         db.mobile_sync_logs.insert_one({
@@ -343,6 +391,6 @@ def _ensure_mobile_sync_defaults(db: Database[dict[str, Any]]) -> None:
             "entityType": "all",
             "recordsSynced": 0,
             "status": "Ready",
-            "message": "Sportynix Main Mobile App connector initialized in MongoDB (sportynix). Configure your Base URL & API Key to start live syncing.",
+            "message": "Sportynix Main Mobile App connector initialized in MongoDB (sportynix). Set MOBILE_API_URL and MOBILE_API_KEY to start checking players.",
             "createdAt": utc_now_iso(),
         })

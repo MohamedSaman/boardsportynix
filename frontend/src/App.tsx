@@ -15,12 +15,14 @@ import { Navbar } from './components/Navbar';
 import { PlayerDrawer } from './components/PlayerDrawer';
 import { RegistrationLinkModal } from './components/RegistrationLinkModal';
 import { AddPlayerModal, BulkImportPlayersModal, HostTournamentModal, ModalShell, RegisterTeamModal } from './components/Modals';
+import { ExcelImportModal } from './components/ExcelImportModal';
 import { Copy, ExternalLink, Clock, Users } from 'lucide-react';
 import { formatDateTime, getPublicLinkUrl } from './utils/format';
 import { DashboardPage } from './pages/DashboardPage';
 import { TeamDetailPage, TeamsDirectoryPage } from './pages/TeamsPage';
 import { TournamentsPage } from './pages/TournamentsPage';
 import { PlayersPage } from './pages/PlayersPage';
+import { VerificationsPage } from './pages/VerificationsPage';
 import { LinksHubPage } from './pages/LinksHubPage';
 import { RequestsPage } from './pages/RequestsAndUsersPages';
 import { EnquiriesPage } from './pages/EnquiriesPage';
@@ -63,6 +65,7 @@ export default function App() {
   }>({ open: false, type: 'team', teamId: null });
 
   const [showRegisterTeamModal, setShowRegisterTeamModal] = useState(false);
+  const [showExcelImportModal, setShowExcelImportModal] = useState(false);
   const [addPlayerTeamId, setAddPlayerTeamId] = useState<string | null>(null);
   const [bulkImportTeamId, setBulkImportTeamId] = useState<string | null>(null);
   const [showHostTournamentModal, setShowHostTournamentModal] = useState(false);
@@ -124,6 +127,8 @@ export default function App() {
       .finally(() => setAuthChecked(true));
   }, [loadAll]);
 
+  const refreshPlayers = useCallback(async () => setPlayers(await api.getPlayers()), []);
+
   const handleLoggedIn = (user: BoardUser) => {
     setCurrentUser(user);
     setView('dashboard');
@@ -170,6 +175,9 @@ export default function App() {
   const addPlayerTeam = addPlayerTeamId ? teams.find((t) => t.id === addPlayerTeamId) || null : null;
 
   const activeLinksCount = links.filter((l) => l.effectiveStatus === 'Active').length;
+  const pendingVerificationsCount = players.filter(
+    (p) => p.verificationStatus === 'Pending Approval' || (p.nicUpgrade && p.verificationReason === 'matched')
+  ).length;
   const openEnquiriesCount = enquiries.filter((e) => e.status !== 'Resolved').length;
 
   return (
@@ -184,6 +192,7 @@ export default function App() {
         pendingRequestsCount={requests.length}
         openEnquiriesCount={openEnquiriesCount}
         activeLinksCount={activeLinksCount}
+        pendingVerificationsCount={pendingVerificationsCount}
       />
 
       {loading ? (
@@ -226,6 +235,7 @@ export default function App() {
                   canManageLinks={perms.manageLinks}
                   onOpenTeam={openTeam}
                   onOpenRegisterTeam={() => setShowRegisterTeamModal(true)}
+                  onOpenExcelImport={() => setShowExcelImportModal(true)}
                   onCreateTeamFormLink={() => setLinkModalState({ open: true, type: 'team', teamId: null })}
                 />
               )}
@@ -275,7 +285,21 @@ export default function App() {
                 <PlayersPage
                   players={players}
                   teams={teams}
+                  canEditTeams={perms.editTeams}
+                  onOpenExcelImport={() => setShowExcelImportModal(true)}
                   onOpenPlayer={(id) => setSelectedPlayerId(id)}
+                />
+              )}
+
+              {view === 'verifications' && perms.verifyPlayers && (
+                <VerificationsPage
+                  onPlayerChanged={async (updated) => {
+                    setPlayers((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+                    setTeams(await api.getTeams());
+                  }}
+                  onChecked={refreshPlayers}
+                  onOpenPlayer={(id) => setSelectedPlayerId(id)}
+                  onToast={showToast}
                 />
               )}
 
@@ -372,16 +396,29 @@ export default function App() {
           setPlayers((prev) => prev.map((p) => (p.id === playerId ? updated : p)));
           showToast(`${updated.name} club assignment updated!`);
         }}
-        onVerifyMobile={async (playerId) => {
-          const res = await api.verifyPlayerMobile(playerId);
-          setPlayers((prev) => prev.map((p) => (p.id === playerId ? res.player : p)));
-          if (res.verified) {
-            const freshTeams = await api.getTeams();
-            setTeams(freshTeams);
-            showToast(res.message);
-          } else {
-            showToast(res.message, true);
+        onVerifyMobile={async (playerId, setAppId) => {
+          let res;
+          try {
+            res = await api.verifyPlayerMobile(playerId, setAppId);
+          } catch (err) {
+            showToast(err instanceof Error ? err.message : 'Check failed', true);
+            return;
           }
+          setPlayers((prev) => prev.map((p) => (p.id === playerId ? res.player : p)));
+          showToast(res.message, !res.matched);
+        }}
+        onUpdateDetails={async (playerId, details) => {
+          const updated = await api.updatePlayer(playerId, details);
+          setPlayers((prev) => prev.map((p) => (p.id === playerId ? updated : p)));
+          setTeams(await api.getTeams());
+          showToast(`${updated.name} saved`);
+        }}
+        onDelete={async (playerId) => {
+          await api.deletePlayer(playerId);
+          setSelectedPlayerId(null);
+          setPlayers((prev) => prev.filter((p) => p.id !== playerId));
+          showToast('Player deleted');
+          setTeams(await api.getTeams());
         }}
         onUpdateAvatar={async (playerId, avatarUrl) => {
           const updated = await api.updatePlayer(playerId, { avatarUrl });
@@ -501,7 +538,7 @@ export default function App() {
           } else {
             setPlayers((prev) => [created, ...prev]);
           }
-          showToast(`${created.name} (NIC: ${created.nic}) added to squad!`);
+          showToast(`${created.name} (${created.nic ? `NIC ${created.nic}` : `Board ID ${created.id}`}) added to squad!`);
         }}
       />
 
@@ -519,6 +556,17 @@ export default function App() {
             res.inserted === 0
           );
           return res;
+        }}
+      />
+
+      <ExcelImportModal
+        open={showExcelImportModal}
+        onClose={() => setShowExcelImportModal(false)}
+        onCommitted={async (batch) => {
+          await loadAll();
+          showToast(
+            `Excel imported: ${batch.teamsCreated + batch.teamsUpdated} clubs, ${batch.playersInserted} new & ${batch.playersUpdated} updated players!`
+          );
         }}
       />
 

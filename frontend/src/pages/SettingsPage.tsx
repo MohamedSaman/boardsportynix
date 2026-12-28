@@ -15,7 +15,8 @@ import { StatusPill } from '../components/StatusPill';
 
 const PERMISSION_META: Array<{ key: keyof UserPermissions; label: string; desc: string }> = [
   { key: 'editTeams', label: 'Teams & Approvals', desc: 'Create clubs, edit team names/grounds, approve requests' },
-  { key: 'editPlayers', label: 'Players & Verification', desc: 'Add players, change eligibility, transfer & verify app' },
+  { key: 'editPlayers', label: 'Players', desc: 'Add, correct and delete unverified players, change eligibility, transfer clubs' },
+  { key: 'verifyPlayers', label: 'Verification Approval', desc: 'Accept or reject players matched with the Sportynix app' },
   { key: 'editTournaments', label: 'Tournaments', desc: 'Host new tournaments & update match stages/champions' },
   { key: 'manageLinks', label: 'Invite Links', desc: 'Create, pause, extend, or delete registration links' },
   { key: 'manageEnquiries', label: 'Enquiries', desc: 'Reply to official enquiries and resolve tickets' },
@@ -27,6 +28,7 @@ const DEFAULT_ROLE_PRESETS: Record<string, UserPermissions> = {
   President: {
     editTeams: true,
     editPlayers: true,
+    verifyPlayers: true,
     editTournaments: true,
     manageLinks: true,
     manageEnquiries: true,
@@ -36,6 +38,7 @@ const DEFAULT_ROLE_PRESETS: Record<string, UserPermissions> = {
   Secretary: {
     editTeams: true,
     editPlayers: true,
+    verifyPlayers: true,
     editTournaments: true,
     manageLinks: true,
     manageEnquiries: true,
@@ -45,6 +48,7 @@ const DEFAULT_ROLE_PRESETS: Record<string, UserPermissions> = {
   Treasurer: {
     editTeams: false,
     editPlayers: false,
+    verifyPlayers: false,
     editTournaments: true,
     manageLinks: false,
     manageEnquiries: true,
@@ -54,6 +58,7 @@ const DEFAULT_ROLE_PRESETS: Record<string, UserPermissions> = {
   'Club Coordinator': {
     editTeams: false,
     editPlayers: true,
+    verifyPlayers: false,
     editTournaments: false,
     manageLinks: true,
     manageEnquiries: false,
@@ -63,6 +68,7 @@ const DEFAULT_ROLE_PRESETS: Record<string, UserPermissions> = {
   Tester: {
     editTeams: false,
     editPlayers: false,
+    verifyPlayers: false,
     editTournaments: false,
     manageLinks: false,
     manageEnquiries: false,

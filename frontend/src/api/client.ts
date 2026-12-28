@@ -8,7 +8,11 @@ import type {
   UserPermissions,
   Enquiry,
   MobileSyncConfig,
-  MobileSyncLog
+  MobileSyncLog,
+  ExcelImportPreview,
+  ExcelImportBatch,
+  ImportReviewIssue,
+  VerificationRequest
 } from '../types';
 
 export const BOARD_TOKEN_KEY = 'spx_board_token';
@@ -30,6 +34,22 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
   return data as T;
 }
 
+async function uploadFile<T>(url: string, file: File): Promise<T> {
+  const token = typeof window !== 'undefined' ? window.localStorage.getItem(BOARD_TOKEN_KEY) : null;
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await fetch(url, {
+    method: 'POST',
+    body: formData,
+    headers: token ? { 'x-board-token': token } : undefined
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error((data as { error?: string; detail?: string }).error || (data as { detail?: string }).detail || `Upload failed (${res.status})`);
+  }
+  return data as T;
+}
+
 export const api = {
   // Teams
   getTeams: () => request<Team[]>('/api/teams'),
@@ -42,7 +62,7 @@ export const api = {
     request<Team>(`/api/teams/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   bulkImportPlayers: (
     teamId: string,
-    players: Array<{ jersey?: number; name: string; nic: string; role?: string; phone?: string; email?: string }>
+    players: Array<{ jersey?: number; name: string; nic: string; noNic?: boolean; role?: string; phone?: string; email?: string }>
   ) =>
     request<{
       inserted: number;
@@ -56,15 +76,27 @@ export const api = {
 
   // Players
   getPlayers: () => request<Player[]>('/api/players'),
-  createPlayer: (payload: Partial<Player>) =>
+  createPlayer: (payload: Partial<Player> & { noNic?: boolean }) =>
     request<Player>('/api/players', { method: 'POST', body: JSON.stringify(payload) }),
   updatePlayer: (id: string, payload: Partial<Player>) =>
     request<Player>(`/api/players/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
-  verifyPlayerMobile: (id: string) =>
-    request<{ verified: boolean; configured: boolean; player: Player; message: string }>(
-      `/api/players/${id}/verify-mobile`,
+  deletePlayer: (id: string) => request<{ ok: boolean }>(`/api/players/${id}`, { method: 'DELETE' }),
+  /** setAppId first replaces the ID the player saved in the app with the board's. */
+  verifyPlayerMobile: (id: string, setAppId = false) =>
+    request<{ matched: boolean; player: Player; message: string }>(
+      `/api/players/${id}/verify-mobile${setAppId ? '?setAppId=true' : ''}`,
       { method: 'POST' }
     ),
+
+  // Verification approval queue
+  getVerifications: (status: 'Pending' | 'Approved' | 'Rejected') =>
+    request<VerificationRequest[]>(`/api/verifications?status=${status}`),
+  checkVerifications: () =>
+    request<{ checked: number; pending: number }>('/api/verifications/check', { method: 'POST' }),
+  approveVerification: (id: string, fingerprint: string) =>
+    request<Player>(`/api/verifications/${id}/approve`, { method: 'POST', body: JSON.stringify({ fingerprint }) }),
+  rejectVerification: (id: string, reason: string) =>
+    request<Player>(`/api/verifications/${id}/reject`, { method: 'POST', body: JSON.stringify({ reason }) }),
 
   // Tournaments
   getTournaments: () => request<Tournament[]>('/api/tournaments'),
@@ -145,16 +177,26 @@ export const api = {
 
   // Mobile Sync
   getMobileSync: () => request<{ config: MobileSyncConfig; logs: MobileSyncLog[] }>('/api/mobile-sync/config'),
-  saveMobileSyncConfig: (payload: Partial<MobileSyncConfig>) =>
+  saveMobileSyncConfig: (payload: { baseUrl?: string; apiKey?: string; webhookSecret?: string }) =>
     request<{ config: MobileSyncConfig; saved: boolean }>('/api/mobile-sync/config', {
       method: 'PUT',
       body: JSON.stringify(payload)
     }),
-  pullMobileSync: (payload: { entityType?: string; simulate?: boolean }) =>
-    request<{ success: boolean; mode: string; synced: Record<string, number>; message?: string }>(
-      '/api/mobile-sync/pull',
-      { method: 'POST', body: JSON.stringify(payload) }
-    ),
+  pullMobileSync: () =>
+    request<{ success: boolean; checked: number; pending: number; message: string }>('/api/mobile-sync/pull', {
+      method: 'POST'
+    }),
+
+  // Excel Multi-Club Import & Review Queue
+  previewExcelImport: (file: File) => uploadFile<ExcelImportPreview>('/api/imports/excel/preview', file),
+  commitExcelImport: (file: File) => uploadFile<ExcelImportBatch>('/api/imports/excel/commit', file),
+  getImportBatches: () => request<ExcelImportBatch[]>('/api/imports/batches'),
+  getImportIssues: (status = 'open') => request<ImportReviewIssue[]>(`/api/imports/issues?status=${encodeURIComponent(status)}`),
+  updateImportIssue: (id: string, status: 'open' | 'resolved' | 'ignored') =>
+    request<ImportReviewIssue>(`/api/imports/issues/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status })
+    }),
 
   // System Settings (MongoDB & Maps)
   getSettingsConfig: () =>

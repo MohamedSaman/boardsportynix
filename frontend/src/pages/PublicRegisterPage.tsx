@@ -51,6 +51,7 @@ export function PublicRegisterPage({ token }: { token: string }) {
   const [playerRole, setPlayerRole] = useState('All-Rounder');
   const [jersey, setJersey] = useState('18');
   const [nic, setNic] = useState('');
+  const [noNic, setNoNic] = useState(false);
   const [dob, setDob] = useState('');
   const [address, setAddress] = useState('');
   const [emergencyContact, setEmergencyContact] = useState('');
@@ -114,7 +115,8 @@ export function PublicRegisterPage({ token }: { token: string }) {
           role: playerRole,
           jersey: Number(jersey) || 18,
           area,
-          nic: nic.trim().toUpperCase(),
+          nic: noNic ? '' : nic.trim().toUpperCase(),
+          noNic,
           phone,
           email,
           dob,
@@ -250,7 +252,7 @@ export function PublicRegisterPage({ token }: { token: string }) {
                 <span>Next Step: Verify Your Account in the Sportynix Mobile App</span>
               </div>
               <p className="text-[11px] text-amber-800/90 leading-relaxed">
-                Your Board profile starts as <strong>Unverified</strong>. Download the <strong>Sportynix Mobile App</strong> and register or log in using the <strong>exact same Email &amp; Phone number</strong> so your player account becomes <strong>App Verified</strong> and your Sport Rate &amp; matches sync automatically.
+                Your Board profile starts as <strong>Unverified</strong>. Download the <strong>Sportynix Mobile App</strong>, sign in with the <strong>same email</strong>, verify the <strong>same phone number</strong>, then open <strong>Profile → Cricket Board ID</strong> and enter your <strong>NIC, or your Board ID if you have no NIC</strong>. The board will then review and approve you.
               </p>
             </div>
 
@@ -602,17 +604,22 @@ export function PublicRegisterPage({ token }: { token: string }) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="font-bold text-slate-700 block mb-1">
-                      Sri Lankan NIC Number * <span className="text-[10px] text-slate-400">(9-digit + V/X or 12-digit)</span>
+                      Sri Lankan NIC Number {noNic ? '' : '*'} <span className="text-[10px] text-slate-400">(9-digit + V/X or 12-digit)</span>
                     </label>
                     <input
-                      required
+                      required={!noNic}
+                      disabled={noNic}
                       pattern="^(\d{9}[VvXx]|\d{12})$"
                       title="Enter valid Sri Lankan NIC (e.g. 981451234V or 200112345678)"
-                      value={nic}
+                      value={noNic ? '' : nic}
                       onChange={(e) => setNic(e.target.value)}
-                      placeholder="200112345678 or 981451234V"
-                      className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold uppercase"
+                      placeholder={noNic ? 'You will get a Board ID' : '200112345678 or 981451234V'}
+                      className="w-full h-10 px-3.5 rounded-xl border border-slate-200 font-semibold uppercase disabled:bg-slate-100"
                     />
+                    <label className="mt-1.5 flex items-center gap-2 font-semibold text-slate-600">
+                      <input type="checkbox" checked={noNic} onChange={(e) => setNoNic(e.target.checked)} className="accent-brand-500" />
+                      I do not have a NIC yet
+                    </label>
                   </div>
                   <div>
                     <label className="font-bold text-slate-700 block mb-1">Phone Number *</label>

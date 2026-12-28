@@ -2,19 +2,19 @@
 
 from __future__ import annotations
 
-import json
 import re
 import secrets
-import urllib.error
-import urllib.request
+import unicodedata
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import HTTPException
 from pymongo.database import Database
 
+from .identity import normalize_email, normalize_phone as normalize_phone_sl
+
 NIC_PATTERN = re.compile(r"^(\d{9}[VvXx]|\d{12})$")
-EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
 ACCENT_PALETTE = [
     "#0A8442",
     "#0EA5E9",
@@ -25,6 +25,25 @@ ACCENT_PALETTE = [
     "#14B8A6",
     "#8B5CF6",
 ]
+
+# Known typo aliases -> canonical club names (normalized lowercase key -> display name)
+CLUB_NAME_ALIASES: dict[str, str] = {
+    "sarswathi sports club": "Saraswathy Sports Club",
+    "saraswathy sports club": "Saraswathy Sports Club",
+    "ilayatharagi sports club": "Ilayatharagai Sports Club",
+    "ilayatharagai sports club": "Ilayatharagai Sports Club",
+    "loards sports club": "Lords Sports Club",
+    "star squard": "Star Squad",
+    "rcc sports club": "RCC Sports Club",
+    "vsr sports club": "VSR Sports Club",
+    "xi kings sports club": "XI Kings Sports Club",
+    "e one star sports club": "E One Star Sports Club",
+    "malaimakal sports club": "MalaiMakal Sports Club",
+    "malarmakal sports club": "MalarMakal Sports Club",
+    "star boyz cricket club": "Star Boyz Cricket Club",
+}
+
+PRESERVE_ACRONYMS = {"RCC", "VSR", "XI", "CC", "SC", "FC", "SL", "U19", "U21"}
 
 
 def strip_id(doc: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -56,22 +75,251 @@ def parse_iso_datetime(value: str) -> datetime:
     return dt.astimezone(timezone.utc)
 
 
-def normalize_email(raw_email: str) -> str:
-    return (raw_email or "").strip().lower()
+def clean_email(raw_email: str) -> tuple[str, str, str]:
+    """Sanitize and auto-fix obvious email typos.
+
+    Returns (display_email, normalized_email, status) where status is one of:
+    'valid', 'auto_fixed', 'invalid', 'missing'.
+    """
+    raw = unicodedata.normalize("NFKC", str(raw_email or "")).strip()
+    if not raw or raw.lower() in ("no", "none", "nil", "n/a", "-", "--", "."):
+        return "", "", "missing"
+
+    if EMAIL_PATTERN.match(raw) and " " not in raw:
+        low = raw.lower()
+        # Catch common typos even when structurally valid
+        fixed = low
+        for bad, good in (
+            ("@gamil.com", "@gmail.com"),
+            ("@gemal.com", "@gmail.com"),
+            ("@gmial.com", "@gmail.com"),
+            ("@gnail.com", "@gmail.com"),
+            ("@gmai.com", "@gmail.com"),
+            ("@gmail.cm", "@gmail.com"),
+            ("@gmail.co", "@gmail.com"),
+            ("@icloud.cm", "@icloud.com"),
+            ("@yahoo.cm", "@yahoo.com"),
+        ):
+            if fixed.endswith(bad):
+                fixed = fixed[: -len(bad)] + good
+        if fixed.startswith("www."):
+            fixed = fixed[4:]
+        if fixed != low:
+            return fixed, fixed, "auto_fixed"
+        return raw, low, "valid"
+
+    # Attempt safe structural auto-fixes
+    candidate = raw
+    candidate = re.sub(r"^\s*www\.\s*", "", candidate, flags=re.IGNORECASE)
+    candidate = candidate.replace("&", "@").replace("•", ".")
+    candidate = re.sub(r"\s*@\s*", "@", candidate)
+    candidate = re.sub(r"\s*\.\s*", ".", candidate)
+    candidate = re.sub(r"\s+", "", candidate)
+    candidate = candidate.lower()
+
+    # Handle missing '@' right before known domains e.g. 'name123gamil.com'
+    if "@" not in candidate:
+        m = re.match(r"^([a-z0-9._-]+?)(gmail|gamil|gemal|yahoo|icloud)\.com$", candidate)
+        if m:
+            candidate = f"{m.group(1)}@{m.group(2)}.com"
+
+    # Fix domain typos & missing .com
+    for bad, good in (
+        ("@gamil.com", "@gmail.com"),
+        ("@gemal.com", "@gmail.com"),
+        ("@gmial.com", "@gmail.com"),
+        ("@gnail.com", "@gmail.com"),
+        ("@gmai.com", "@gmail.com"),
+        ("@gmail.cm", "@gmail.com"),
+        ("@gmail.con", "@gmail.com"),
+        ("@icloud.cm", "@icloud.com"),
+    ):
+        if candidate.endswith(bad):
+            candidate = candidate[: -len(bad)] + good
+
+    if re.search(r"@(gmail|gmai|gamil|yahoo|icloud|hotmail|outlook)$", candidate):
+        candidate = re.sub(r"@(gmai|gamil)$", "@gmail", candidate) + ".com"
+
+    # Fix stray digit after '@' like 'vijit@96gmail.com' -> 'vijit96@gmail.com'
+    m_swapped = re.match(r"^([a-z0-9._-]+)@(\d+)(gmail|yahoo|icloud)\.com$", candidate)
+    if m_swapped:
+        candidate = f"{m_swapped.group(1)}{m_swapped.group(2)}@{m_swapped.group(3)}.com"
+
+    if EMAIL_PATTERN.match(candidate):
+        return candidate, candidate, "auto_fixed"
+    return "", "", "invalid"
 
 
-def normalize_phone_sl(raw_phone: str) -> str:
-    """Normalize Sri Lankan phone formats (+94 77..., 077..., 77...) to digits E.164 (94XXXXXXXXX)."""
-    digits = re.sub(r"\D+", "", raw_phone or "")
-    if not digits:
+def format_phone_display(phone_norm: str, raw: str = "") -> str:
+    if len(phone_norm) == 11 and phone_norm.startswith("94"):
+        return f"+94 {phone_norm[2:4]} {phone_norm[4:7]} {phone_norm[7:]}"
+    if phone_norm and raw.strip().startswith("+"):
+        return f"+{phone_norm}"
+    return raw.strip()
+
+
+def clean_phone_sl(raw_phone: str) -> tuple[str, str, str, str]:
+    """Parse phone field including slash-separated numbers, float artifacts, and intl numbers.
+
+    Returns (display_phone, normalized_digits, alt_phone, status) where status is
+    'valid', 'auto_fixed', 'international', 'invalid', or 'missing'.
+    """
+    raw = unicodedata.normalize("NFKC", str(raw_phone or "")).strip()
+    if not raw:
+        return "", "", "", "missing"
+
+    alt_phone = ""
+    primary_raw = raw
+    auto_fixed = False
+
+    # Split dual phones like '0764698754/0714698754'
+    if "/" in raw or "," in raw:
+        parts = [p.strip() for p in re.split(r"[/,]+", raw) if p.strip()]
+        if parts:
+            primary_raw = parts[0]
+            if len(parts) > 1:
+                alt_norm = normalize_phone_sl(parts[1])
+                alt_phone = format_phone_display(alt_norm, parts[1]) if alt_norm else parts[1]
+                auto_fixed = True
+
+    # Strip Excel float precision glitches like '754442729.10000002'
+    if re.match(r"^\d{9,11}\.\d+$", primary_raw):
+        primary_raw = primary_raw.split(".", 1)[0]
+        auto_fixed = True
+
+    norm = normalize_phone_sl(primary_raw)
+    if len(norm) == 11 and norm.startswith("947"):
+        return format_phone_display(norm, primary_raw), norm, alt_phone, ("auto_fixed" if auto_fixed else "valid")
+
+    # Preserve valid non-SL international numbers like UK +44 7479357904
+    if primary_raw.startswith("+") and 10 <= len(norm) <= 15:
+        return f"+{norm}", norm, alt_phone, "international"
+
+    return primary_raw, "", alt_phone, "invalid"
+
+
+def normalize_nic_sl(raw_nic: str) -> tuple[str, str | None, str]:
+    """Normalize Sri Lankan NIC (9-digit V/X or 12-digit) to canonical 12-digit format.
+
+    Returns (display_nic, nic_normalized_12, status) where status is
+    'valid', 'auto_fixed', 'invalid', or 'missing'.
+    """
+    raw = unicodedata.normalize("NFKC", str(raw_nic or "")).strip()
+    if not raw:
+        return "", None, "missing"
+
+    cleaned = re.sub(r"[\s\-]+", "", raw).upper()
+    # Handle float formatting from Excel numeric cells e.g. '199427002116.0'
+    if re.match(r"^\d{9,12}\.0+$", cleaned):
+        cleaned = cleaned.split(".", 1)[0]
+
+    # Standard 9-digit + V/X -> canonical 12-digit (19YY DDD 0SSS C)
+    if re.match(r"^\d{9}[VX]$", cleaned):
+        nic12 = "19" + cleaned[:5] + "0" + cleaned[5:9]
+        return cleaned, nic12, "valid"
+
+    # Standard 12-digit
+    if re.match(r"^\d{12}$", cleaned):
+        return cleaned, cleaned, "valid"
+
+    # Auto-fix 1: 9 pure digits missing trailing 'V'
+    if re.match(r"^\d{9}$", cleaned):
+        disp = f"{cleaned}V"
+        nic12 = "19" + cleaned[:5] + "0" + cleaned[5:9]
+        return disp, nic12, "auto_fixed"
+
+    # Auto-fix 2: 12 digits with accidental trailing V/X
+    m12v = re.match(r"^(\d{12})[VX]$", cleaned)
+    if m12v:
+        nic12 = m12v.group(1)
+        return nic12, nic12, "auto_fixed"
+
+    # Auto-fix 3: 9 digits with dot before V/X or 'B' typo next to 'V'
+    m9typo = re.match(r"^(\d{9})\.?([VXB])$", cleaned)
+    if m9typo:
+        suffix = "V" if m9typo.group(2) == "B" else m9typo.group(2)
+        digits = m9typo.group(1)
+        disp = f"{digits}{suffix}"
+        nic12 = "19" + digits[:5] + "0" + digits[5:9]
+        return disp, nic12, "auto_fixed"
+
+    return cleaned, None, "invalid"
+
+
+def nic_to_dob(nic_12: str | None) -> str | None:
+    """Derive YYYY-MM-DD birth date from a canonical 12-digit Sri Lankan NIC."""
+    if not nic_12 or not re.match(r"^\d{12}$", nic_12):
+        return None
+    year = int(nic_12[:4])
+    doy = int(nic_12[4:7])
+    if doy > 500:
+        doy -= 500
+    if not (1 <= doy <= 366) or not (1945 <= year <= 2018):
+        return None
+    ref_leap = datetime(2000, 1, 1) + timedelta(days=doy - 1)
+    try:
+        return datetime(year, ref_leap.month, ref_leap.day).strftime("%Y-%m-%d")
+    except ValueError:
+        return datetime(year, 2, 28).strftime("%Y-%m-%d")
+
+
+def clean_player_name(raw_name: str) -> str:
+    """Normalize mathematical fancy Unicode fonts, collapse spacing, and clean casing."""
+    normalized = unicodedata.normalize("NFKC", str(raw_name or "")).strip()
+    normalized = re.sub(r"\s+", " ", normalized)
+    if not normalized:
         return ""
-    if digits.startswith("0094") and len(digits) >= 13:
-        digits = "94" + digits[4:]
-    elif digits.startswith("0") and len(digits) == 10:
-        digits = "94" + digits[1:]
-    elif len(digits) == 9 and digits.startswith("7"):
-        digits = "94" + digits
-    return digits
+    # If contains non-Latin script (e.g. Tamil), keep script intact without aggressive casing
+    if any(ord(ch) > 255 for ch in normalized):
+        return normalized
+    # Clean spacing after initials like 'S.nithushan' -> 'S. Nithushan'
+    normalized = re.sub(r"\.(?=[A-Za-z])", ". ", normalized)
+    normalized = re.sub(r"\s+", " ", normalized).strip()
+    # Title-case words while preserving short uppercase initials and parentheticals
+    parts: list[str] = []
+    for word in normalized.split(" "):
+        if word.startswith("(") and word.endswith(")") and len(word) > 2:
+            parts.append("(" + word[1:-1].title() + ")")
+        elif len(word) <= 2 and word.endswith("."):
+            parts.append(word.upper())
+        elif word.isupper() and len(word) <= 3:
+            parts.append(word)
+        else:
+            parts.append(word[:1].upper() + word[1:].lower())
+    return " ".join(parts)
+
+
+def normalize_club_name(raw_club: str) -> tuple[str, str]:
+    """Return (canonical_display_name, normalized_lookup_key) for a Vavuniya club."""
+    raw = unicodedata.normalize("NFKC", str(raw_club or "")).strip()
+    raw = re.sub(r"\s+", " ", raw)
+    key = raw.lower()
+    if key in CLUB_NAME_ALIASES:
+        canonical = CLUB_NAME_ALIASES[key]
+        return canonical, canonical.lower()
+    if not raw:
+        return "Unassigned Club", "unassigned club"
+
+    words: list[str] = []
+    for w in raw.split(" "):
+        up = w.upper()
+        if up in PRESERVE_ACRONYMS:
+            words.append(up)
+        else:
+            words.append(w[:1].upper() + w[1:].lower())
+    canonical = " ".join(words)
+    return canonical, canonical.lower()
+
+
+def gdrive_to_thumbnail(url: str) -> str:
+    """Convert Google Drive share/open URL into a directly renderable thumbnail URL."""
+    raw = (url or "").strip()
+    if not raw:
+        return ""
+    m = re.search(r"[?&]id=([A-Za-z0-9_-]+)", raw) or re.search(r"/file/d/([A-Za-z0-9_-]+)", raw)
+    if m:
+        return f"https://drive.google.com/thumbnail?id={m.group(1)}&sz=w400"
+    return raw
 
 
 def validate_email_and_phone(raw_email: str, raw_phone: str, require_both: bool = True) -> tuple[str, str]:
@@ -121,13 +369,13 @@ def enrich_link(doc: dict[str, Any]) -> dict[str, Any]:
 
 
 def normalize_and_validate_nic(raw_nic: str) -> str:
-    nic = (raw_nic or "").strip().upper()
-    if not NIC_PATTERN.match(nic):
+    display_nic, nic12, status = normalize_nic_sl(raw_nic)
+    if status not in ("valid", "auto_fixed") or not nic12:
         raise HTTPException(
             status_code=400,
             detail="Valid Sri Lankan NIC number is required (e.g. 199812345678 or 981234567V).",
         )
-    return nic
+    return display_nic
 
 
 def make_short_code(name: str) -> str:
@@ -141,6 +389,9 @@ def make_short_code(name: str) -> str:
 def next_team_code_and_rank(db: Database[dict[str, Any]]) -> tuple[str, int, str]:
     count = db.teams.count_documents({}) + 1
     code = f"SPX-VAV-{count:03d}"
+    while db.teams.find_one({"code": code}):
+        count += 1
+        code = f"SPX-VAV-{count:03d}"
     accent = ACCENT_PALETTE[(count - 1) % len(ACCENT_PALETTE)]
     return code, count, accent
 
@@ -172,13 +423,19 @@ def create_auto_member_link(
 
 
 def recalculate_team_verification(db: Database[dict[str, Any]], team_id: str | None) -> None:
-    """Update team verifiedPlayersCount, appVerified, and verificationStatus based on squad."""
+    """Update team counts, appVerified, and verificationStatus idempotently based on squad."""
     if not team_id:
         return
-    squad = list(db.players.find({"teamId": team_id}, {"appVerified": 1, "isCaptain": 1, "sportRate": 1}))
+    squad = list(
+        db.players.find(
+            {"teamId": team_id},
+            {"appVerified": 1, "isCaptain": 1, "sportRate": 1, "dataQualityFlags": 1},
+        )
+    )
     total = len(squad)
     verified_players = [p for p in squad if p.get("appVerified")]
     verified_count = len(verified_players)
+    flagged_count = sum(1 for p in squad if p.get("dataQualityFlags"))
     captain_verified = any(p.get("appVerified") and p.get("isCaptain") for p in squad)
 
     if verified_count == 0:
@@ -195,6 +452,8 @@ def recalculate_team_verification(db: Database[dict[str, Any]], team_id: str | N
     avg_rating = round(sum(rated) / len(rated), 1) if rated else 0.0
 
     updates: dict[str, Any] = {
+        "registeredPlayersCount": total,
+        "flaggedPlayersCount": flagged_count,
         "verifiedPlayersCount": verified_count,
         "appVerified": app_verified,
         "verificationStatus": verification_status,
@@ -203,92 +462,3 @@ def recalculate_team_verification(db: Database[dict[str, Any]], team_id: str | N
         updates["teamSportRating"] = avg_rating
 
     db.teams.update_one({"id": team_id}, {"$set": updates})
-
-
-def _django_headers(cfg: dict[str, Any]) -> dict[str, str]:
-    api_key = str(cfg.get("apiKey") or "").strip()
-    headers = {"Content-Type": "application/json"}
-    if api_key:
-        headers["Authorization"] = f"Bearer {api_key}"
-        headers["x-api-key"] = api_key
-    return headers
-
-
-def notify_django_pending_registration(
-    db: Database[dict[str, Any]],
-    entity_type: str,
-    record: dict[str, Any],
-) -> None:
-    """Best-effort push to Django mobile backend when a team or player is registered on Board."""
-    cfg = db.mobile_sync_config.find_one({"id": 1}, {"_id": 0}) or {}
-    base_url = str(cfg.get("baseUrl") or "").strip().rstrip("/")
-    api_key = str(cfg.get("apiKey") or "").strip()
-    if not base_url or not api_key:
-        return
-
-    url = f"{base_url}/board-sync/pending-users/"
-    body = json.dumps({"entityType": entity_type, "record": record}).encode("utf-8")
-    req = urllib.request.Request(url, data=body, headers=_django_headers(cfg), method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=4) as resp:
-            status_code = resp.status
-        db.mobile_sync_logs.insert_one({
-            "id": f"sync-{secrets.token_hex(4)}",
-            "direction": "push",
-            "entityType": entity_type,
-            "recordsSynced": 1,
-            "status": "Success",
-            "message": f"Pushed new {entity_type} ({record.get('id')}) to Django backend ({status_code}).",
-            "createdAt": to_iso_z(now_utc()),
-        })
-    except Exception as exc:
-        db.mobile_sync_logs.insert_one({
-            "id": f"sync-{secrets.token_hex(4)}",
-            "direction": "push",
-            "entityType": entity_type,
-            "recordsSynced": 0,
-            "status": "Error",
-            "message": f"Pending push to Django failed for {record.get('id')}: {exc}",
-            "createdAt": to_iso_z(now_utc()),
-        })
-
-
-def query_django_verify_lookup(
-    db: Database[dict[str, Any]],
-    email: str,
-    phone: str,
-) -> dict[str, Any]:
-    """Query configured Django mobile backend to check if email + phone is logged in/verified."""
-    cfg = db.mobile_sync_config.find_one({"id": 1}, {"_id": 0}) or {}
-    base_url = str(cfg.get("baseUrl") or "").strip().rstrip("/")
-    api_key = str(cfg.get("apiKey") or "").strip()
-    if not base_url or not api_key:
-        return {
-            "configured": False,
-            "verified": False,
-            "message": "Mobile Backend API Base URL & API Key are not configured yet.",
-        }
-
-    url = f"{base_url}/board-sync/verify-lookup/"
-    body = json.dumps({
-        "email": normalize_email(email),
-        "phone": phone,
-        "phoneNormalized": normalize_phone_sl(phone),
-    }).encode("utf-8")
-    req = urllib.request.Request(url, data=body, headers=_django_headers(cfg), method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=5) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        return {"configured": True, **data}
-    except urllib.error.HTTPError as exc:
-        return {
-            "configured": True,
-            "verified": False,
-            "message": f"Django API returned HTTP {exc.code} during verification lookup.",
-        }
-    except Exception as exc:
-        return {
-            "configured": True,
-            "verified": False,
-            "message": f"Could not reach Django Mobile Backend ({base_url}): {exc}",
-        }

@@ -13,6 +13,7 @@ from pymongo.database import Database
 PERMISSION_KEYS: tuple[str, ...] = (
     "editTeams",
     "editPlayers",
+    "verifyPlayers",
     "editTournaments",
     "manageLinks",
     "manageEnquiries",
@@ -25,6 +26,7 @@ ROLE_PRESETS: dict[str, dict[str, bool]] = {
     "Secretary": {
         "editTeams": True,
         "editPlayers": True,
+        "verifyPlayers": True,
         "editTournaments": True,
         "manageLinks": True,
         "manageEnquiries": True,
@@ -34,6 +36,7 @@ ROLE_PRESETS: dict[str, dict[str, bool]] = {
     "Treasurer": {
         "editTeams": False,
         "editPlayers": False,
+        "verifyPlayers": False,
         "editTournaments": True,
         "manageLinks": False,
         "manageEnquiries": True,
@@ -43,6 +46,7 @@ ROLE_PRESETS: dict[str, dict[str, bool]] = {
     "Club Coordinator": {
         "editTeams": False,
         "editPlayers": True,
+        "verifyPlayers": False,
         "editTournaments": False,
         "manageLinks": True,
         "manageEnquiries": False,
@@ -160,6 +164,13 @@ def get_session_user(db: Database[dict[str, Any]], token: str | None) -> dict[st
     if not user or user.get("status") != "Active":
         return None
     return sanitize_user(user)
+
+
+def require_user(db: Database[dict[str, Any]], token: str | None) -> dict[str, Any]:
+    user = get_session_user(db, token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Please sign in to view board data.")
+    return user
 
 
 def require_permission(db: Database[dict[str, Any]], token: str | None, perm_key: str) -> dict[str, Any]:
