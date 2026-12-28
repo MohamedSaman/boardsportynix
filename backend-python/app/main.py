@@ -298,6 +298,7 @@ def delete_board_user(
 def list_teams(x_board_token: str | None = Header(default=None)) -> list[dict[str, Any]]:
     db = get_db()
     require_user(db, x_board_token)
+    verification.sync_team_media_if_due(db)
     return list(db.teams.find({}, {"_id": 0}).sort("rank", 1))
 
 
@@ -397,6 +398,11 @@ def update_team(
         "lat", "lng", "mapX", "mapY", "logoUrl", "coverUrl",
     }
     updates = {k: v for k, v in payload.items() if k in allowed and v is not None}
+    # A picture the board chooses stays, whatever the club sets in the app
+    if updates.get("logoUrl"):
+        updates["logoFromApp"] = False
+    if updates.get("coverUrl"):
+        updates["coverFromApp"] = False
     if ("area" in updates or "ground" in updates) and "lat" not in updates and "lng" not in updates:
         coords = resolve_vavuniya_coords(
             str(updates.get("area", existing.get("area", ""))),
@@ -1063,6 +1069,19 @@ def reject_tournament(
     return _decide_tournament(tournament_id, False, payload, x_board_token)
 
 
+@app.get("/api/tournaments/{tournament_id}/details")
+def tournament_details(tournament_id: str, x_board_token: str | None = Header(default=None)) -> dict[str, Any]:
+    """Host, teams and squads, fixtures with scores, the draw and the player ranking."""
+    db = get_db()
+    require_user(db, x_board_token)
+    try:
+        return verification.tournament_details(db, tournament_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except verification.SyncError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
 @app.patch("/api/tournaments/{tournament_id}")
 def update_tournament(
     tournament_id: str,
@@ -1074,11 +1093,13 @@ def update_tournament(
     existing = db.tournaments.find_one({"id": tournament_id}, {"_id": 0})
     if not existing:
         raise HTTPException(status_code=404, detail="Tournament not found.")
-    if existing.get("source") == "app":
+    # The board records prizes itself; everything else of an app tournament follows the app
+    prize_fields = {"prizePool", "entryFee", "prizeNotes"}
+    if existing.get("source") == "app" and not set(payload) <= prize_fields:
         raise HTTPException(status_code=400, detail="This tournament is run in the Sportynix app and follows it.")
 
-    allowed = {"status", "progress", "stage", "champion", "participatingIds", "venue", "dates"}
-    updates = {k: v for k, v in payload.items() if k in allowed}
+    allowed = {"status", "progress", "stage", "champion", "participatingIds", "venue", "dates"} | prize_fields
+    updates = {k: (str(v or "").strip()[:2000] if k in prize_fields else v) for k, v in payload.items() if k in allowed}
     if updates:
         db.tournaments.update_one({"id": tournament_id}, {"$set": updates})
     return db.tournaments.find_one({"id": tournament_id}, {"_id": 0}) or existing

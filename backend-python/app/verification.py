@@ -304,6 +304,7 @@ def run_scheduled_check(db: Database[dict[str, Any]], every_minutes: int) -> boo
     refresh_stats(db)
     sync_app_teams(db)
     sync_player_cards(db)
+    sync_team_media(db)
     sync_tournaments(db)
     logger.info("Verification check: %s", summary)
     return True
@@ -313,9 +314,11 @@ def run_scheduled_check(db: Database[dict[str, Any]], every_minutes: int) -> boo
 # Club teams in the app
 # ---------------------------------------------------------------------------
 def queue_app_team(db: Database[dict[str, Any]], team_id: str | None) -> None:
-    """Mark a club whose app team must be created or given new members."""
+    """Mark a club to be sent to the app. Each call gets its own ticket, see sync_app_teams."""
     if team_id:
-        db.teams.update_one({"id": team_id}, {"$set": {"appTeamSyncPending": True}})
+        db.teams.update_one(
+            {"id": team_id}, {"$set": {"appTeamSyncPending": True, "appTeamSyncTicket": secrets.token_hex(8)}},
+        )
 
 
 def sync_app_teams(db: Database[dict[str, Any]]) -> int:
@@ -326,7 +329,8 @@ def sync_app_teams(db: Database[dict[str, Any]]) -> int:
     """
     synced = 0
     # "Not False" also takes clubs from before this feature, once
-    for team in db.teams.find({"appTeamSyncPending": {"$ne": False}}, {"_id": 0, "id": 1, "name": 1, "area": 1}):
+    wanted = {"_id": 0, "id": 1, "name": 1, "area": 1, "appTeamSyncTicket": 1}
+    for team in db.teams.find({"appTeamSyncPending": {"$ne": False}}, wanted):
         squad = db.players.find(
             {"teamId": team["id"], "appVerified": True, "mobileUserId": {"$type": "string"}},
             {"_id": 0, "id": 1, "mobileUserId": 1, "isCaptain": 1},
@@ -335,7 +339,7 @@ def sync_app_teams(db: Database[dict[str, Any]]) -> int:
             {"boardPlayerId": p["id"], "mobileUserId": p["mobileUserId"], "isCaptain": bool(p.get("isCaptain"))}
             for p in squad
         ]
-        updates: dict[str, Any] = {"appTeamSyncPending": False}
+        updates: dict[str, Any] = {}
         if players:
             answer = _call(db, "team", {
                 "team": {"boardTeamId": team["id"], "name": team["name"], "area": team.get("area")},
@@ -344,7 +348,14 @@ def sync_app_teams(db: Database[dict[str, Any]]) -> int:
             if answer.get("appTeamId"):
                 updates.update({"mobileTeamId": str(answer["appTeamId"]), "mobileTeamSyncedAt": to_iso_z(now_utc())})
                 synced += 1
-        db.teams.update_one({"id": team["id"]}, {"$set": updates})
+        if updates:
+            db.teams.update_one({"id": team["id"]}, {"$set": updates})
+        # Done only if nobody queued the club again while its squad was being sent:
+        # two officers accepting players of one club at once must not lose the later player
+        db.teams.update_one(
+            {"id": team["id"], "appTeamSyncTicket": team.get("appTeamSyncTicket")},
+            {"$set": {"appTeamSyncPending": False}},
+        )
     return synced
 
 
@@ -506,6 +517,61 @@ def sync_tournaments(db: Database[dict[str, Any]]) -> int:
     return len(seen)
 
 
+def sync_team_media(db: Database[dict[str, Any]]) -> int:
+    """Show the logo and banner a club set in the app, unless the board uploaded its own.
+
+    logoFromApp / coverFromApp mark a picture that came from the app, so a later
+    change in the app replaces it while a picture the board chose is left alone.
+    """
+    rows = _call(db, "team-media", {"players": []}).get("teams")
+    if not isinstance(rows, list):
+        raise SyncError("The Sportynix app backend sent an unexpected answer.")
+    changed = 0
+    for row in rows:
+        if not isinstance(row, dict) or not row.get("boardTeamId"):
+            continue
+        team = db.teams.find_one({"id": str(row["boardTeamId"])}, {"_id": 0})
+        if not team:
+            continue
+        updates: dict[str, Any] = {}
+        for field, flag, stock in (("logoUrl", "logoFromApp", ""), ("coverUrl", "coverFromApp", "/grounds/")):
+            current = str(team.get(field) or "")
+            from_app = str(row.get(field) or "")
+            if not from_app.startswith(("https://", "http://")):
+                from_app = ""
+            board_has_own = bool(current) and not team.get(flag) and not (stock and current.startswith(stock))
+            if board_has_own:
+                continue
+            if from_app and from_app != current:
+                updates.update({field: from_app, flag: True})
+                if stock and not team.get(flag):
+                    updates[f"{field}Before"] = current
+            elif not from_app and team.get(flag):
+                # The club removed its picture in the app
+                updates.update({field: str(team.get(f"{field}Before") or ""), flag: False})
+        if updates:
+            db.teams.update_one({"id": team["id"]}, {"$set": updates})
+            changed += 1
+    return changed
+
+
+def sync_team_media_if_due(db: Database[dict[str, Any]], seconds: int = 30) -> None:
+    """Refresh club pictures when a page asks for the clubs, at most once per half minute. Never fails the page."""
+    if not is_configured(db):
+        return
+    due_before = to_iso_z(now_utc() - timedelta(seconds=seconds))
+    claimed = db.mobile_sync_config.find_one_and_update(
+        {"id": 1, "$or": [{"lastTeamMediaAt": None}, {"lastTeamMediaAt": {"$exists": False}}, {"lastTeamMediaAt": {"$lt": due_before}}]},
+        {"$set": {"lastTeamMediaAt": to_iso_z(now_utc())}},
+    )
+    if not claimed:
+        return
+    try:
+        sync_team_media(db)
+    except SyncError as exc:
+        logger.warning("Reading club pictures from the app failed: %s", exc)
+
+
 def sync_tournaments_quietly(db: Database[dict[str, Any]]) -> None:
     if not is_configured(db):
         return
@@ -541,6 +607,43 @@ def decide_tournament(
         }})
     sync_tournaments(db)
     return db.tournaments.find_one({"id": tournament_id}, {"_id": 0}) or tournament
+
+
+def tournament_details(db: Database[dict[str, Any]], tournament_id: str) -> dict[str, Any]:
+    """One tournament in full. For an app tournament the teams, fixtures and awards are read live."""
+    tournament = db.tournaments.find_one({"id": tournament_id}, {"_id": 0})
+    if not tournament:
+        raise LookupError("Tournament not found.")
+    empty = {"tournament": tournament, "info": None, "teams": [], "matches": [], "openSlots": 0, "awards": None}
+    if tournament.get("source") != "app":
+        return empty
+    answer = _call(db, "tournament", {"players": [], "tournamentId": tournament["externalId"]})
+    if not answer.get("ok"):
+        raise LookupError(DECISION_MESSAGES["not_found"])
+    info = answer.get("tournament") if isinstance(answer.get("tournament"), dict) else {}
+    # Keep the card in step with what was just read
+    db.tournaments.update_one({"id": tournament_id}, {"$set": _tournament_doc(info)})
+    # Players on a scorecard get their profile figures refreshed, so a live match shows on their card too
+    scored = {
+        str(person["boardPlayerId"])
+        for match in answer.get("matches") or [] if isinstance(match, dict)
+        for inning in match.get("innings") or [] if isinstance(inning, dict)
+        for person in [*(inning.get("batters") or []), *(inning.get("bowlers") or [])]
+        if isinstance(person, dict) and person.get("boardPlayerId")
+    }
+    if scored:
+        try:
+            refresh_stats(db, sorted(scored))
+        except SyncError as exc:
+            logger.warning("Stats refresh for scorecard players failed: %s", exc)
+    return {
+        "tournament": db.tournaments.find_one({"id": tournament_id}, {"_id": 0}) or tournament,
+        "info": info,
+        "teams": answer.get("teams") or [],
+        "matches": answer.get("matches") or [],
+        "openSlots": int(answer.get("openSlots") or 0),
+        "awards": answer.get("awards"),
+    }
 
 
 def set_app_identity(db: Database[dict[str, Any]], player: dict[str, Any]) -> str:

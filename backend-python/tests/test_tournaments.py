@@ -1,4 +1,5 @@
 """Tournaments that clubs create in the Sportynix app wait for the board's decision."""
+from app import verification
 
 
 def pending(api):
@@ -50,8 +51,12 @@ def test_progress_and_teams_follow_the_app(api, app_backend, db):
     row = pending(api)["app-t-1"]
     assert (row["stage"], row["progress"], row["teamsCount"], row["applicationsWaiting"]) == ("Matches Running", 68, 1, 1)
     assert row["participatingIds"] == ["team-rafa"]
-    # The app owns it: the board cannot type over it
+    # The app owns it: the board cannot type over it, but it records the prizes
     assert api.patch("/api/tournaments/app-t-1", json={"status": "Completed"}).status_code == 400
+    assert api.patch("/api/tournaments/app-t-1", json={"prizePool": "LKR 100,000", "status": "Completed"}).status_code == 400
+    saved = api.patch("/api/tournaments/app-t-1", json={"prizePool": "LKR 100,000", "prizeNotes": "Runner-up LKR 40,000"}).json()
+    assert (saved["prizePool"], saved["status"]) == ("LKR 100,000", "Ongoing")
+    assert pending(api)["app-t-1"]["prizeNotes"] == "Runner-up LKR 40,000"  # Kept when the app is read again
 
     app_backend.tournaments["t-1"].update({"status": "completed", "champion": "Rafa CC"})
     row = pending(api)["app-t-1"]
@@ -73,3 +78,42 @@ def test_app_down_keeps_what_the_board_has(api, app_backend):
     assert api.post("/api/tournaments/sync").status_code == 503
     assert api.post("/api/tournaments/app-t-1/approve").status_code == 503
     assert api.get("/api/tournaments").json()[0]["status"] == "Pending Approval"
+
+
+def test_full_details_are_read_live_from_the_app(api, app_backend):
+    app_backend.tournament()
+    pending(api)
+    app_backend.tournaments["t-1"].update({"approvalStatus": "approved", "status": "ongoing"})
+    app_backend.details = {
+        "teams": [{"teamName": "Rafa CC", "status": "finalized", "players": [{"name": "Kamal", "boardPlayerId": "VAV-1002"}]}],
+        "matches": [{"id": "m1", "stage": "Final", "team1": {"name": "Al Arafa SC", "score": "82/4 (10.0)"}, "team2": None}],
+        "awards": {"ranking": [{"name": "Salman", "points": 105}]},
+    }
+    body = api.get("/api/tournaments/app-t-1/details").json()
+    assert body["teams"][0]["players"][0]["boardPlayerId"] == "VAV-1002"
+    assert (body["matches"][0]["stage"], body["openSlots"]) == ("Final", 3)
+    assert body["awards"]["ranking"][0]["points"] == 105
+    assert body["tournament"]["stage"] == "Matches Running"  # The card catches up too
+
+    own = api.post("/api/tournaments", json={"name": "Board Cup"}).json()
+    plain = api.get(f"/api/tournaments/{own['id']}/details").json()
+    assert (plain["teams"], plain["matches"], plain["awards"]) == ([], [], None)
+    assert api.get("/api/tournaments/nope/details").status_code == 404
+
+
+def test_scorecard_players_get_fresh_profile_figures(api, app_backend, db, monkeypatch):
+    app_backend.tournament()
+    pending(api)
+    app_backend.details = {
+        "teams": [], "awards": None,
+        "matches": [{"id": "m1", "innings": [{"batters": [{"boardPlayerId": "VAV-1"}, {"boardPlayerId": None}], "bowlers": [{"boardPlayerId": "VAV-2"}]}]}],
+    }
+    asked = []
+    monkeypatch.setattr(verification, "refresh_stats", lambda _db, ids: asked.append(ids))
+    body = api.get("/api/tournaments/app-t-1/details").json()
+    assert asked == [["VAV-1", "VAV-2"]] and body["matches"][0]["innings"][0]["bowlers"]
+
+    def down(_db, _ids):
+        raise verification.SyncError("down")
+    monkeypatch.setattr(verification, "refresh_stats", down)
+    assert api.get("/api/tournaments/app-t-1/details").status_code == 200  # The page still opens

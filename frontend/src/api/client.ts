@@ -2,6 +2,7 @@ import type {
   Team,
   Player,
   Tournament,
+  TournamentFull,
   TeamRequest,
   RegistrationLink,
   BoardUser,
@@ -102,6 +103,11 @@ export const api = {
   getTournaments: () => request<Tournament[]>('/api/tournaments'),
   createTournament: (payload: Partial<Tournament>) =>
     request<Tournament>('/api/tournaments', { method: 'POST', body: JSON.stringify(payload) }),
+  getTournamentDetails: (id: string) => request<TournamentFull>(`/api/tournaments/${id}/details`),
+  /** Reads the clubs' tournaments from the Sportynix app again */
+  syncTournaments: () => request<Tournament[]>('/api/tournaments/sync', { method: 'POST' }),
+  decideTournament: (id: string, decision: 'approve' | 'reject', note = '') =>
+    request<Tournament>(`/api/tournaments/${id}/${decision}`, { method: 'POST', body: JSON.stringify({ note }) }),
   updateTournament: (id: string, payload: Partial<Tournament>) =>
     request<Tournament>(`/api/tournaments/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
 

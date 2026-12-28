@@ -32,6 +32,8 @@ class FakeApp:
         self.corrected = []
         self.tournaments = {}  # app tournament id -> what the app sends the board
         self.announcements = []
+        self.media = []  # club pictures set in the app
+        self.details = {"teams": [], "matches": [], "awards": None}
 
     def match(self, player_id, mobile_id="501", email_status="match", **user):
         self.users[player_id] = {
@@ -89,10 +91,17 @@ class FakeApp:
         """The team endpoint: no team until a captain is sent, then members are added."""
         if self.down:
             raise verification.SyncError("Could not reach the Sportynix app backend.")
+        if endpoint == "team-media":
+            return {"teams": list(self.media)}
         if endpoint == "tournaments":
             return {"tournaments": list(self.tournaments.values())}
         if endpoint == "tournament-decision":
             return self.decide(body)
+        if endpoint == "tournament":
+            row = self.tournaments.get(body["tournamentId"])
+            if not row:
+                return {"ok": False, "reason": "not_found"}
+            return {"ok": True, "tournament": row, "openSlots": 3, **self.details}
         assert endpoint == "team"
         club, players = body["team"], body["players"]
         captain = next((p["mobileUserId"] for p in players if p["isCaptain"]), None)

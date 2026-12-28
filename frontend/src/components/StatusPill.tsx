@@ -26,6 +26,8 @@ export function StatusPill({ status }: { status: string }) {
     Injured: 'bg-amber-50 text-amber-700 border-amber-100',
     'In Review': 'bg-amber-50 text-amber-700 border-amber-100',
     Pending: 'bg-amber-50 text-amber-700 border-amber-100',
+    'Pending Approval': 'bg-amber-50 text-amber-700 border-amber-100',
+    Rejected: 'bg-rose-50 text-rose-700 border-rose-200',
     'On Hold': 'bg-amber-50 text-amber-800 border-amber-200',
     'Limit Reached': 'bg-amber-50 text-amber-700 border-amber-100',
     Inactive: 'bg-slate-100 text-slate-600 border-slate-200',

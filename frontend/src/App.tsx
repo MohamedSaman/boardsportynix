@@ -270,9 +270,37 @@ export default function App() {
                 <TournamentsPage
                   tournaments={tournaments}
                   teams={teams}
+                  players={players}
+                  onOpenPlayer={(id) => {
+                    setSelectedPlayerId(id);
+                    // Match figures may have moved since the page loaded
+                    void refreshPlayers();
+                  }}
                   canEditTournaments={perms.editTournaments}
                   onOpenTeam={openTeam}
                   onOpenCreateTournament={() => setShowHostTournamentModal(true)}
+                  onRefresh={async () => {
+                    try {
+                      setTournaments(await api.syncTournaments());
+                    } catch (err) {
+                      showToast(err instanceof Error ? err.message : 'Could not read tournaments from the app', true);
+                    }
+                  }}
+                  onDecide={async (id, decision, note) => {
+                    try {
+                      const updated = await api.decideTournament(id, decision, note);
+                      setTournaments((prev) => prev.map((t) => (t.id === id ? updated : t)));
+                      showToast(
+                        decision === 'approve'
+                          ? `${updated.name} approved. Clubs can now apply in the app.`
+                          : `${updated.name} rejected. The captain was told why.`
+                      );
+                      return true;
+                    } catch (err) {
+                      showToast(err instanceof Error ? err.message : 'Could not save the decision', true);
+                      return false;
+                    }
+                  }}
                   onUpdateTournament={async (id, payload) => {
                     const updated = await api.updateTournament(id, payload);
                     setTournaments((prev) => prev.map((t) => (t.id === id ? updated : t)));

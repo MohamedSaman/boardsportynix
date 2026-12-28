@@ -218,7 +218,168 @@ export interface Tournament {
   champion: string | null;
   prizePool?: string;
   entryFee?: string;
+  /** 'app' when a club created it in the Sportynix app; the board then only approves or rejects it */
   source?: string;
+  description?: string;
+  hostName?: string;
+  hostPhone?: string;
+  teamCapacity?: number;
+  minPlayers?: number;
+  applicationsWaiting?: number;
+  approvalNote?: string;
+  decidedBy?: string;
+  decidedAt?: string;
+  /** Prizes are recorded by the board; the app does not hold them */
+  prizeNotes?: string;
+}
+
+export interface TournamentSquadPlayer {
+  name: string;
+  boardPlayerId: string | null;
+  role: string;
+  jersey: number | null;
+  isCaptain: boolean;
+  isViceCaptain: boolean;
+}
+
+export interface TournamentEntry {
+  applicationId: string;
+  boardTeamId: string | null;
+  teamName: string;
+  /** pending, approved, finalized, rejected, withdrawn or waitlisted */
+  status: string;
+  appliedBy: string;
+  appliedAt: string;
+  reviewNote: string;
+  seed: number | null;
+  group: string | null;
+  standing: string | null;
+  players: TournamentSquadPlayer[];
+}
+
+export interface TournamentSide {
+  name: string;
+  boardTeamId: string | null;
+  score: string | null;
+}
+
+export interface ScorecardBatter {
+  name: string;
+  boardPlayerId: string | null;
+  runs: number;
+  balls: number;
+  fours: number;
+  sixes: number;
+  strikeRate: number;
+  out: boolean;
+  howOut: string;
+  batting: boolean;
+}
+
+export interface ScorecardBowler {
+  name: string;
+  boardPlayerId: string | null;
+  overs: string;
+  runs: number;
+  wickets: number;
+  maidens: number;
+  dots: number;
+  economy: number;
+  bowling: boolean;
+}
+
+export interface ScorecardShot {
+  angle: number;
+  distance: number;
+  runs: number;
+  batter: string;
+  boardPlayerId: string | null;
+}
+
+export interface TournamentInnings {
+  number: number;
+  battingTeam: string;
+  runs: number;
+  wickets: number;
+  overs: string;
+  runRate: number;
+  requiredRunRate: number | null;
+  target: number | null;
+  extras: number;
+  extrasDetail: { wides: number; noBalls: number; byes: number; legByes: number; penalty: number };
+  completed: boolean;
+  live: boolean;
+  batters: ScorecardBatter[];
+  bowlers: ScorecardBowler[];
+  shots?: ScorecardShot[];
+}
+
+export interface TournamentFixture {
+  id: string;
+  number: number | null;
+  stage: string;
+  round: number | null;
+  when: string | null;
+  venue: string;
+  status: string;
+  live?: boolean;
+  innings?: TournamentInnings[];
+  team1: TournamentSide | null;
+  team2: TournamentSide | null;
+  winner: string | null;
+  result: string;
+  toss: string;
+  playerOfMatch: string;
+}
+
+export interface TournamentRankedPlayer {
+  name: string;
+  team: string;
+  boardPlayerId: string | null;
+  matches: number;
+  runs: number;
+  wickets: number;
+  catches: number;
+  playerOfMatch: number;
+  points: number;
+}
+
+export interface TournamentFull {
+  tournament: Tournament;
+  /** Rules and host as the app holds them; null for a tournament the board typed in itself */
+  info: {
+    overs: number | null;
+    powerplayOvers: number | null;
+    ballsPerOver: number | null;
+    variant: string;
+    format: string;
+    teamCapacity: number;
+    minPlayers: number;
+    maxPlayers: number;
+    playingPlayers: number;
+    applicationOpenDate: string | null;
+    applicationDeadline: string | null;
+    startDate: string | null;
+    endDate: string | null;
+    hostTeam: {
+      boardTeamId: string | null;
+      name: string;
+      captainName: string;
+      captainPhone: string;
+      members: number;
+      location: string;
+    } | null;
+  } | null;
+  teams: TournamentEntry[];
+  matches: TournamentFixture[];
+  openSlots: number;
+  awards: {
+    pointsRule: { run: number; wicket: number; catch: number; playerOfMatch: number };
+    final: boolean;
+    ranking: TournamentRankedPlayer[];
+    topBatters: TournamentRankedPlayer[];
+    topBowlers: TournamentRankedPlayer[];
+  } | null;
 }
 
 export interface TeamRequest {

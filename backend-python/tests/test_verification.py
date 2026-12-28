@@ -343,3 +343,24 @@ def test_board_corrects_the_id_saved_in_the_app(db, api, app_backend, add_player
     assert response.status_code == 200, response.text
     sent = app_backend.corrected[0]
     assert (sent["idType"], sent["idValue"], sent["phone"]) == ("nic", "199614501101", "94774521189")
+
+
+def test_a_club_queued_again_during_its_sync_is_sent_again(db, api, app_backend, add_player):
+    """Two players of one club accepted at the same moment: the later one must still reach the app team."""
+    team = api.post("/api/teams", json={"name": "Solid SC", "captain": "C", "phone": "0771111111"}).json()
+    verification.queue_app_team(db, team["id"])
+    real_call = app_backend.call
+
+    def call_while_another_player_is_accepted(_db, endpoint, body):
+        verification.queue_app_team(db, team["id"])
+        return real_call(_db, endpoint, body)
+
+    db.players.insert_one({"id": "VAV-9001", "teamId": team["id"], "appVerified": True, "mobileUserId": "1", "isCaptain": True})
+    verification._call = call_while_another_player_is_accepted
+    try:
+        verification.sync_app_teams(db)
+    finally:
+        verification._call = real_call
+    assert db.teams.find_one({"id": team["id"]})["appTeamSyncPending"] is True
+    verification.sync_app_teams(db)
+    assert db.teams.find_one({"id": team["id"]})["appTeamSyncPending"] is False
