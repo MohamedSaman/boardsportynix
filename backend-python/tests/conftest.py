@@ -34,6 +34,7 @@ class FakeApp:
         self.announcements = []
         self.media = []  # club pictures set in the app
         self.details = {"teams": [], "matches": [], "awards": None}
+        self.changes = {}  # request id -> a leave, remove or join request as the app sends it
 
     def match(self, player_id, mobile_id="501", email_status="match", **user):
         self.users[player_id] = {
@@ -87,12 +88,35 @@ class FakeApp:
             self.announcements.append(row["id"])
         return {"ok": True, "reason": wanted}
 
+    def change(self, request_id="7", **fields):
+        self.changes[request_id] = {
+            "id": request_id, "kind": "leave", "status": "pending_board", "reason": "Moving to Colombo", "note": "",
+            "boardTeamId": "team-arafa", "teamName": "Al Arafa SC", "mobileUserId": "501", "boardPlayerId": "",
+            "playerName": "Saman Perera", "requestedBy": "Saman Perera", "captain": "Salman",
+            "currentBoardTeamIds": [], "createdAt": "2026-12-28T08:00:00+00:00", "decidedAt": None, **fields,
+        }
+
+    def decide_change(self, body):
+        row = self.changes.get(body["requestId"])
+        if not row:
+            return {"ok": False, "reason": "not_found"}
+        if row["status"] in ("approved", "rejected"):
+            return {"ok": True, "reason": "already_decided", "request": row}
+        row.update({"status": "approved" if body["decision"] == "approve" else "rejected", "note": body["note"]})
+        return {"ok": True, "reason": row["status"], "request": row}
+
     def call(self, _db, endpoint, body):
         """The team endpoint: no team until a captain is sent, then members are added."""
         if self.down:
             raise verification.SyncError("Could not reach the Sportynix app backend.")
         if endpoint == "team-media":
             return {"teams": list(self.media)}
+        if endpoint == "team-changes":
+            rows = list(self.changes.values())
+            return {"pending": [r for r in rows if r["status"] == "pending_board"],
+                    "decided": [r for r in rows if r["status"] in ("approved", "rejected")], "waitingForCaptain": 0}
+        if endpoint == "team-change-decision":
+            return self.decide_change(body)
         if endpoint == "tournaments":
             return {"tournaments": list(self.tournaments.values())}
         if endpoint == "tournament-decision":

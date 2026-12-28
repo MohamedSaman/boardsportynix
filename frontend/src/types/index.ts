@@ -483,3 +483,35 @@ export interface SupabaseStatus {
   message: string;
   tablesReady: boolean;
 }
+
+/** A player leaving, being removed from, or joining a club's team in the Sportynix app */
+export interface TeamChange {
+  id: string;
+  kind: 'leave' | 'remove' | 'join';
+  status: 'pending_board' | 'approved' | 'rejected' | string;
+  reason: string;
+  note: string;
+  createdAt?: string | null;
+  decidedAt?: string | null;
+  teamId: string;
+  teamName: string;
+  playerName: string;
+  appName: string;
+  playerId?: string | null;
+  playerRole: string;
+  playerPhoto: string;
+  registered: boolean;
+  boardClub: string;
+  fromTeams: string[];
+  requestedBy: string;
+  captain: string;
+  decidedBy: string;
+  decidedByRole: string;
+}
+
+export interface TeamChangeList {
+  pending: TeamChange[];
+  decided: TeamChange[];
+  waitingForCaptain: number;
+  connected: boolean;
+}

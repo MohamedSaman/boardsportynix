@@ -13,7 +13,9 @@ import type {
   ExcelImportPreview,
   ExcelImportBatch,
   ImportReviewIssue,
-  VerificationRequest
+  VerificationRequest,
+  TeamChangeList,
+  TeamChange
 } from '../types';
 
 export const BOARD_TOKEN_KEY = 'spx_board_token';
@@ -120,6 +122,14 @@ export const api = {
     ),
   rejectRequest: (id: string) =>
     request<{ rejected: boolean }>(`/api/requests/${id}/reject`, { method: 'POST' }),
+
+  // Leave, remove and join requests of the clubs' app teams
+  getTeamChanges: () => request<TeamChangeList>('/api/team-changes'),
+  decideTeamChange: (id: string, decision: 'approve' | 'reject', note = '') =>
+    request<{ request: TeamChange; movedPlayerId: string | null }>(`/api/team-changes/${id}/${decision}`, {
+      method: 'POST',
+      body: JSON.stringify({ note })
+    }),
 
   // Registration Links
   getLinks: () => request<RegistrationLink[]>('/api/links'),

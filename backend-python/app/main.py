@@ -1192,6 +1192,58 @@ def reject_request(
 
 
 # ---------------------------------------------------------------------------
+# Team changes from the app: leave, remove and join requests of a club's team
+# ---------------------------------------------------------------------------
+@app.get("/api/team-changes")
+def list_team_changes(x_board_token: str | None = Header(default=None)) -> dict[str, Any]:
+    db = get_db()
+    require_user(db, x_board_token)
+    try:
+        return verification.list_team_changes(db)
+    except verification.SyncError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+def _decide_team_change(
+    request_id: str, approve: bool, payload: dict[str, Any], token: str | None, background_tasks: BackgroundTasks,
+) -> dict[str, Any]:
+    db = get_db()
+    actor = require_permission(db, token, "editPlayers")
+    try:
+        result = verification.decide_team_change(db, request_id, approve, str(payload.get("note") or ""), actor)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except verification.SyncError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if result.get("movedPlayerId"):
+        # Their ID card names the club, so send it again
+        background_tasks.add_task(verification.sync_app_quietly, db, [result["movedPlayerId"]])
+    return result
+
+
+@app.post("/api/team-changes/{request_id}/approve")
+def approve_team_change(
+    request_id: str,
+    background_tasks: BackgroundTasks,
+    payload: dict[str, Any] = Body(default={}),
+    x_board_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Final approval: the player leaves, is removed from, or joins the club's team in the app."""
+    return _decide_team_change(request_id, True, payload, x_board_token, background_tasks)
+
+
+@app.post("/api/team-changes/{request_id}/reject")
+def reject_team_change(
+    request_id: str,
+    background_tasks: BackgroundTasks,
+    payload: dict[str, Any] = Body(default={}),
+    x_board_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Reject the request. Nothing changes in the team; the reason is sent to the player and captain."""
+    return _decide_team_change(request_id, False, payload, x_board_token, background_tasks)
+
+
+# ---------------------------------------------------------------------------
 # Timed Registration Links & Public Forms
 # ---------------------------------------------------------------------------
 @app.get("/api/links")

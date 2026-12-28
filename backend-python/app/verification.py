@@ -646,6 +646,128 @@ def tournament_details(db: Database[dict[str, Any]], tournament_id: str) -> dict
     }
 
 
+# ---------------------------------------------------------------------------
+# Team changes: a player leaving, being removed from, or joining a club's app team
+# ---------------------------------------------------------------------------
+TEAM_CHANGE_MESSAGES = {
+    "not_found": "This request no longer exists in the Sportynix app.",
+    "note_required": "Give the reason for rejecting, so the player and the captain know why.",
+    "not_ready": "The captain has not approved this request yet.",
+}
+
+
+def _change_player(db: Database[dict[str, Any]], row: dict[str, Any]) -> dict[str, Any] | None:
+    """The board's player behind a request, if the app account is a verified board player."""
+    wanted = {"_id": 0, "id": 1, "name": 1, "teamId": 1, "role": 1, "avatarUrl": 1, "isCaptain": 1, "history": 1, "appVerified": 1}
+    board_id, mobile_id = str(row.get("boardPlayerId") or ""), str(row.get("mobileUserId") or "")
+    player = db.players.find_one({"id": board_id, "appVerified": True}, wanted) if board_id else None
+    if not player and mobile_id:
+        player = db.players.find_one({"mobileUserId": mobile_id, "appVerified": True}, wanted)
+    return player
+
+
+def _team_change_row(db: Database[dict[str, Any]], row: dict[str, Any], names: dict[str, str]) -> dict[str, Any]:
+    player = _change_player(db, row)
+    log = db.team_change_log.find_one({"id": str(row.get("id"))}, {"_id": 0}) or {}
+    team_id = str(row.get("boardTeamId") or "")
+    from_ids = [t for t in row.get("currentBoardTeamIds") or [] if t != team_id]
+    return {
+        "id": str(row.get("id")),
+        "kind": row.get("kind"),
+        "status": row.get("status"),
+        "reason": row.get("reason") or "",
+        "note": row.get("note") or "",
+        "createdAt": row.get("createdAt"),
+        "decidedAt": row.get("decidedAt"),
+        "teamId": team_id,
+        "teamName": names.get(team_id) or row.get("teamName") or "",
+        "playerName": (player or {}).get("name") or row.get("playerName") or "",
+        "appName": row.get("playerName") or "",
+        "playerId": (player or {}).get("id"),
+        "playerRole": (player or {}).get("role") or "",
+        "playerPhoto": (player or {}).get("avatarUrl") or "",
+        # False: an app account the board has not verified as one of its players
+        "registered": bool(player),
+        "boardClub": names.get(str((player or {}).get("teamId") or ""), ""),
+        "fromTeams": [names.get(t, t) for t in from_ids],
+        "requestedBy": row.get("requestedBy") or "",
+        "captain": row.get("captain") or "",
+        "decidedBy": log.get("decidedBy") or "",
+        "decidedByRole": log.get("decidedByRole") or "",
+    }
+
+
+def list_team_changes(db: Database[dict[str, Any]]) -> dict[str, Any]:
+    """Requests waiting for the board and the last ones it decided, read live from the app."""
+    if not is_configured(db):
+        return {"pending": [], "decided": [], "waitingForCaptain": 0, "connected": False}
+    answer = _call(db, "team-changes", {"players": []})
+    names = {t["id"]: t.get("name") or "" for t in db.teams.find({}, {"_id": 0, "id": 1, "name": 1})}
+
+    def rows(key: str) -> list[dict[str, Any]]:
+        return [_team_change_row(db, row, names) for row in answer.get(key) or [] if isinstance(row, dict)]
+
+    return {
+        "pending": rows("pending"),
+        "decided": rows("decided"),
+        "waitingForCaptain": int(answer.get("waitingForCaptain") or 0),
+        "connected": True,
+    }
+
+
+def _move_player(db: Database[dict[str, Any]], player: dict[str, Any], new_team_id: str | None) -> None:
+    """Record in the board's register that the player left their club, or moved to another."""
+    old_team_id = player.get("teamId")
+    if old_team_id == new_team_id:
+        return
+    club = "Unassigned"
+    if new_team_id:
+        club = (db.teams.find_one({"id": new_team_id}, {"_id": 0, "name": 1}) or {}).get("name") or "Unassigned"
+    history = list(player.get("history") or [])
+    for entry in history:
+        if entry.get("status") == "Active":
+            entry["status"] = "Transferred" if new_team_id else "Left"
+    history.insert(0, {"period": f"{datetime.now().year}–Present", "club": club, "status": "Active"})
+    db.players.update_one({"id": player["id"]}, {"$set": {"teamId": new_team_id, "isCaptain": False, "history": history}})
+    recalculate_team_verification(db, old_team_id)
+    recalculate_team_verification(db, new_team_id)
+
+
+def decide_team_change(
+    db: Database[dict[str, Any]], request_id: str, approve: bool, note: str, actor: dict[str, Any],
+) -> dict[str, Any]:
+    """The board's final decision, sent to the app. Only an approval changes the team."""
+    note = note.strip()
+    if not approve and not note:
+        raise ValueError(TEAM_CHANGE_MESSAGES["note_required"])
+    answer = _call(db, "team-change-decision", {
+        "players": [], "requestId": request_id, "decision": "approve" if approve else "reject", "note": note,
+    })
+    if not answer.get("ok"):
+        raise ValueError(TEAM_CHANGE_MESSAGES.get(str(answer.get("reason")), "The Sportynix app refused this decision."))
+    row = answer.get("request") if isinstance(answer.get("request"), dict) else {}
+    moved = None
+    if answer.get("reason") != "already_decided":  # Keep who decided first
+        db.team_change_log.update_one({"id": str(request_id)}, {"$set": {
+            "id": str(request_id), "kind": row.get("kind"), "approved": approve, "note": note,
+            "decidedBy": actor.get("fullName") or actor.get("email"),
+            "decidedByRole": actor.get("role"),
+            "decidedAt": to_iso_z(now_utc()),
+        }}, upsert=True)
+    if row.get("status") == "approved":
+        player = _change_player(db, row)
+        team_id = str(row.get("boardTeamId") or "")
+        if player and team_id and db.teams.find_one({"id": team_id}, {"_id": 1}):
+            if row.get("kind") == "join":
+                _move_player(db, player, team_id)
+                moved = player["id"]
+            elif player.get("teamId") == team_id:  # leave or remove
+                _move_player(db, player, None)
+                moved = player["id"]
+    names = {t["id"]: t.get("name") or "" for t in db.teams.find({}, {"_id": 0, "id": 1, "name": 1})}
+    return {"request": _team_change_row(db, row, names), "movedPlayerId": moved}
+
+
 def set_app_identity(db: Database[dict[str, Any]], player: dict[str, Any]) -> str:
     """Replace the ID the player saved in the app with the board's. Returns the app's reason.
 

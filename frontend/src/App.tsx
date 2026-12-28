@@ -25,6 +25,7 @@ import { PlayersPage } from './pages/PlayersPage';
 import { VerificationsPage } from './pages/VerificationsPage';
 import { LinksHubPage } from './pages/LinksHubPage';
 import { RequestsPage } from './pages/RequestsAndUsersPages';
+import { TeamChanges } from './components/TeamChanges';
 import { EnquiriesPage } from './pages/EnquiriesPage';
 import { PublicRegisterPage } from './pages/PublicRegisterPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -54,6 +55,7 @@ export default function App() {
   const [players, setPlayers] = useState<Player[]>([]);
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [requests, setRequests] = useState<TeamRequest[]>([]);
+  const [teamChangeCount, setTeamChangeCount] = useState(0);
   const [links, setLinks] = useState<RegistrationLink[]>([]);
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -100,6 +102,8 @@ export default function App() {
       setRequests(rq);
       setLinks(lnk);
       setEnquiries(enq);
+      // The badge only: the Requests page reads the full list itself
+      api.getTeamChanges().then((list) => setTeamChangeCount(list.pending.length)).catch(() => undefined);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to connect to Sportynix backend API', true);
     } finally {
@@ -189,7 +193,7 @@ export default function App() {
         onQuickCreateLink={() => setLinkModalState({ open: true, type: 'team', teamId: null })}
         onQuickHostTournament={() => setShowHostTournamentModal(true)}
         onLogout={handleLogout}
-        pendingRequestsCount={requests.length}
+        pendingRequestsCount={requests.length + teamChangeCount}
         openEnquiriesCount={openEnquiriesCount}
         activeLinksCount={activeLinksCount}
         pendingVerificationsCount={pendingVerificationsCount}
@@ -358,6 +362,17 @@ export default function App() {
                   }}
                   onToast={(m) => showToast(m)}
                 />
+              )}
+
+              {view === 'requests' && (
+                <div className="mb-6">
+                  <TeamChanges
+                    canDecide={perms.editPlayers}
+                    onToast={showToast}
+                    onCount={setTeamChangeCount}
+                    onChanged={loadAll}
+                  />
+                </div>
               )}
 
               {view === 'requests' && (
