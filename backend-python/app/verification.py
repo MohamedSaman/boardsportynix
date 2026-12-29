@@ -83,7 +83,12 @@ def _call(db: Database[dict[str, Any]], endpoint: str, body: dict[str, Any]) -> 
     request = urllib.request.Request(
         f"{url}/api/board-sync/{endpoint}/",
         data=json.dumps({"boardCode": os.getenv("BOARD_CODE", "VAV"), **body}).encode(),
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"},
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {key}",
+            # Cloudflare in front of the app API blocks Python's default user agent (error 1010)
+            "User-Agent": "SportynixBoard/1.0",
+        },
         method="POST",
     )
     try:
